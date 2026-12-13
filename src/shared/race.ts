@@ -17,6 +17,7 @@ import { circleDiff, type Circuit } from './circuit.ts'
 export interface Controls {
   gas: number
   brake: number
+  stop?: boolean // Swipe braking stops at zero. The pedal can also reverse.
   steer: number
   drift: boolean
   reset: boolean
@@ -31,6 +32,7 @@ export function sanitizeInput(message: Partial<Controls>): Controls {
     steer: axis(message.steer),
     drift: message.drift === true,
     reset: message.reset === true,
+    ...(message.stop === true && typeof message.brake === 'number' && message.brake > 0 ? { stop: true } : {}),
   }
 }
 export interface VehicleState {
@@ -144,7 +146,6 @@ export function advance(v: VehicleState, driver: Driver, input: Controls, c: Cir
   const limit = (arm?.outer ?? c.gate) - margin
   const dirtBonus = loose && (driver.model === 2 || driver.model === 3)
   const top = spec.top * (dirtBonus ? 1.067 : 1)
-  const speed = Math.abs(v.speed)
   const gear = Math.sign(v.speed)
   const k = c.curvature(v.s)
   v.hit = Math.max(0, v.hit - dt)
@@ -175,45 +176,14 @@ export function advance(v: VehicleState, driver: Driver, input: Controls, c: Cir
   if (rough) v.boost = v.charge = 0
 
   if (!v.roam && !airborne && c.onBoost(v.s, v.x) && v.speed > 0) v.boost = 1.26
-  const sliding = !rough && input.drift && v.speed > 10 && !airborne && Math.abs(input.steer) > 0.22
-  if (sliding) {
-    v.charge = clamp(v.charge + dt * (0.52 + 0.031 * speed) * Math.abs(input.steer), 0, 1.62)
-  } else if (v.slide) {
-    if (v.charge >= 0.62 && !airborne) v.boost = Math.max(v.boost, 0.33 + v.charge * 0.53)
-    v.charge = 0
-  }
-  v.slide = sliding
-  let acceleration = 0
-  if (input.gas > 0.001) {
-    acceleration += input.gas * (v.speed < 0 ? 27 : spec.accel * (1 - 0.64 * smooth(0, top, v.speed)))
-  }
-  if (input.brake > 0.001) acceleration -= input.brake * (v.speed > 0 ? 32 : 10)
-  if (!input.gas && !input.brake) acceleration -= clamp(v.speed * 7, -5.75, 5.75)
-  if (!airborne) {
-    if (sliding) acceleration -= 5
-    else if (input.drift) acceleration -= clamp(v.speed * 4, -15, 15)
-    acceleration -= v.speed * (0.046 + 0.08 * Math.abs(v.steering))
-    if (v.roam) acceleration -= v.speed * (dirtBonus ? 0.53 : 0.72)
-    else if (rough) acceleration -= smooth(0, 1.8, outside) * v.speed * (dirtBonus ? 0.92 : 1.24)
-    const dirt = loose ? 1.13 : 0.85
-    let clearance = limit - Math.abs(v.x)
-    if (arm) clearance = Math.min(clearance, Math.abs(v.x) - insideLimit(arm, margin))
-    if (!v.roam) acceleration -= smooth(dirt, 0, clearance) * v.speed * (dirtBonus ? 0.23 : 0.73)
-  } else acceleration *= 0.23
-  if (v.boost > 0 && !input.brake) acceleration += 18.5
-  v.speed = clamp(
-    v.speed + acceleration * dt,
-    -8.2,
-    Math.max(top * (v.boost > 0 ? 1.35 : 1), v.speed - 10.6 * dt),
-  )
-
-  const steerResponse = sliding ? 8.15 : 11.7
-  v.steering = mix(v.steering, input.steer, 1 - Math.exp(-dt * steerResponse))
-  const inputRate = spec.turn * smooth(0, 8, speed) * (sliding ? 1.227 : 1) * (1 - 0.22 * smooth(12, 33, speed))
-  const yawRate = v.steering * gear * inputRate * (airborne ? 0.34 : 1)
-  const lateralDamping = sliding ? 4.72 : 10.84
-  const slipTarget = (-yawRate * v.speed * (sliding ? 0.218 : 0.064)) / grip
-  v.slip = mix(v.slip, slipTarget, 1 - Math.exp(-dt * lateralDamping * grip))
+  let resistance = 0
+  if (v.roam) resistance += v.speed * (dirtBonus ? 0.53 : 0.72)
+  else if (rough) resistance += smooth(0, 1.8, outside) * v.speed * (dirtBonus ? 0.92 : 1.24)
+  const dirt = loose ? 1.13 : 0.85
+  let clearance = limit - Math.abs(v.x)
+  if (arm) clearance = Math.min(clearance, Math.abs(v.x) - insideLimit(arm, margin))
+  if (!v.roam) resistance += smooth(dirt, 0, clearance) * v.speed * (dirtBonus ? 0.23 : 0.73)
+  const yawRate = driveWheels(v, input, dt, spec, grip, top, resistance)
   if (v.roam) return driveSurface(c, v, yawRate, dt)
   // Collision momentum outlasts tire slip. Let a displaced car steer back in.
   v.shove *= Math.exp(-(2.05 - 1.25 * smooth(4, 10, Math.abs(v.shove))) * dt)
@@ -269,6 +239,58 @@ export function advance(v: VehicleState, driver: Driver, input: Controls, c: Cir
       }
     }
   }
+}
+
+// Use identical steering, braking, tire slip and drift charge in the practice lot and on the track.
+export function driveWheels(
+  v: VehicleState,
+  input: Controls,
+  dt: number,
+  spec: (typeof VEHICLES)[number],
+  grip: number,
+  top: number,
+  resistance: number,
+) {
+  const speed = Math.abs(v.speed)
+  const gear = Math.sign(v.speed)
+  const airborne = v.air > 0.015
+  const rough = !airborne && v.offRoad > 0
+  const sliding = !rough && input.drift && v.speed > 10 && !airborne && Math.abs(input.steer) > 0.22
+  if (sliding) {
+    v.charge = clamp(v.charge + dt * (0.52 + 0.031 * speed) * Math.abs(input.steer), 0, 1.62)
+  } else if (v.slide) {
+    if (v.charge >= 0.62 && !airborne) v.boost = Math.max(v.boost, 0.33 + v.charge * 0.53)
+    v.charge = 0
+  }
+  v.slide = sliding
+  let acceleration = 0
+  if (input.gas > 0.001) {
+    acceleration += input.gas * (v.speed < 0 ? 27 : spec.accel * (1 - 0.64 * smooth(0, top, v.speed)))
+  }
+  if (input.brake > 0.001) acceleration -= input.brake * (v.speed > 0 ? 32 : 10)
+  if (!input.gas && !input.brake) acceleration -= clamp(v.speed * 7, -5.75, 5.75)
+  if (!airborne) {
+    if (sliding) acceleration -= 5
+    else if (input.drift) acceleration -= clamp(v.speed * 4, -15, 15)
+    acceleration -= v.speed * (0.046 + 0.08 * Math.abs(v.steering))
+    acceleration -= resistance
+  } else acceleration *= 0.23
+  if (v.boost > 0 && !input.brake) acceleration += 18.5
+  v.speed = clamp(
+    v.speed + acceleration * dt,
+    -8.2,
+    Math.max(top * (v.boost > 0 ? 1.35 : 1), v.speed - 10.6 * dt),
+  )
+
+  if (input.stop && input.brake) v.speed = Math.max(0, v.speed)
+  const steerResponse = sliding ? 8.15 : 11.7
+  v.steering = mix(v.steering, input.steer, 1 - Math.exp(-dt * steerResponse))
+  const inputRate = spec.turn * smooth(0, 8, speed) * (sliding ? 1.227 : 1) * (1 - 0.22 * smooth(12, 33, speed))
+  const yawRate = v.steering * gear * inputRate * (airborne ? 0.34 : 1)
+  const lateralDamping = sliding ? 4.72 : 10.84
+  const slipTarget = (-yawRate * v.speed * (sliding ? 0.218 : 0.064)) / grip
+  v.slip = mix(v.slip, slipTarget, 1 - Math.exp(-dt * lateralDamping * grip))
+  return yawRate
 }
 
 // Only carry actual sideways travel into the next tick as a shove. Absorb

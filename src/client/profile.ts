@@ -6,6 +6,7 @@ import type { ViewPrefs } from './render/world.ts'
 export interface Preferences extends ViewPrefs {
   haptics: boolean
   named: boolean
+  practiced: boolean
   driver: Profile
   audio: boolean
   fx: number
@@ -41,6 +42,7 @@ export function readPrefs(): Preferences {
   const name = cleanName(s.driver?.name)
   return {
     haptics: s.haptics !== false,
+    practiced: s.practiced === true,
     named: ios || name !== 'Racer' || (s.named === true && s.driver?.name === 'Racer'),
     driver: {
       name,

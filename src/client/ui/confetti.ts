@@ -9,7 +9,9 @@ export function confetti(root: HTMLElement, seed: number) {
   if (!ctx) return
   canvas.className = 'confetti'
   canvas.setAttribute('aria-hidden', 'true')
-  root.querySelector('.curtain')!.after(canvas)
+  const curtain = root.querySelector('.curtain')
+  if (curtain) curtain.after(canvas)
+  else root.append(canvas)
   const pixel = Math.min(2, window.devicePixelRatio || 1)
   const w = (canvas.width = Math.round(innerWidth * pixel))
   const h = (canvas.height = Math.round(innerHeight * pixel))

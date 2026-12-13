@@ -16,7 +16,9 @@ const keys = new Set([
 export class Inputs {
   private pressed = new Set<string>()
   private pointers = new Map<number, string>()
-  private turns = new Map<number, number>()
+  private turns = new Map<number, { x: number; y: number; direction: number; braking: boolean }>()
+  private brakeUntil = 0
+  private braking = false
   private turn = 0
   private pendingTap = 0
   private controllerKeys = new Set<number>()
@@ -69,7 +71,9 @@ export class Inputs {
       if (this.turns.has(e.pointerId)) this.setTurn(e)
     })
     const up = (e: PointerEvent) => {
-      if (this.turns.delete(e.pointerId)) {
+      const finger = this.turns.get(e.pointerId)
+      if (finger && this.turns.delete(e.pointerId)) {
+        if (finger.braking && e.type !== 'pointerup') this.brakeUntil = 0
         if (e.type !== 'pointerup') this.pendingTap = 0
         this.updateTurn()
       }
@@ -86,20 +90,49 @@ export class Inputs {
   }
   private setTurn(e: PointerEvent) {
     const direction = e.clientX < innerWidth / 2 ? -1 : 1
-    if (this.turns.get(e.pointerId) === direction) return
-    this.turns.set(e.pointerId, direction)
+    const finger = this.turns.get(e.pointerId)
+    if (!finger) {
+      this.turns.set(e.pointerId, { x: e.clientX, y: e.clientY, direction, braking: false })
+    } else {
+      if (finger.braking) return
+      const dy = e.clientY - finger.y
+      if (dy >= 28 && dy > Math.abs(e.clientX - finger.x) * 1.2) {
+        finger.braking = true
+        // Even a short flick gets a useful burst of braking.
+        this.brakeUntil = performance.now() + 380
+        this.pendingTap = 0
+        this.updateTurn()
+        return
+      }
+      // A side change starts a fresh swipe, even without lifting the thumb.
+      if (finger.direction !== direction || e.clientY < finger.y || Math.abs(e.clientX - finger.x) > 40) {
+        finger.x = e.clientX
+        finger.y = e.clientY
+      }
+      if (finger.direction === direction) return
+      finger.direction = direction
+    }
     this.updateTurn()
     // A quick tap can start and end between animation frames.
     this.pendingTap = this.turn
   }
   private updateTurn() {
-    // The newest thumb takes over until lifted.
-    this.turn = [...this.turns.values()].at(-1) ?? 0
+    // A braking finger leaves the other thumb free to steer.
+    this.turn = 0
+    this.braking = false
+    for (const finger of this.turns.values()) {
+      if (finger.braking) this.braking = true
+      else this.turn = finger.direction
+    }
     const surface = document.getElementById('steering-surface')
-    if (surface) surface.dataset.turn = this.turn < 0 ? 'left' : this.turn > 0 ? 'right' : ''
+    if (surface) {
+      surface.dataset.turn = this.turn < 0 ? 'left' : this.turn > 0 ? 'right' : ''
+      surface.classList.toggle('braking', this.braking)
+    }
   }
   clear() {
     this.turns.clear()
+    this.brakeUntil = 0
     this.pendingTap = 0
     this.updateTurn()
     this.pressed.clear()
@@ -134,11 +167,13 @@ export class Inputs {
       }
     }
     if (!pad) this.controllerKeys.clear()
-    const brake = Math.max(Number(has('ArrowDown', 'KeyS')), b(6), b(1))
+    const stop = this.braking || performance.now() < this.brakeUntil
+    const brake = Math.max(Number(stop), Number(has('ArrowDown', 'KeyS')), b(6), b(1))
     return {
       steer: clamp(steer, -1, 1),
       brake,
-      gas: Math.max(Number(has('ArrowUp', 'KeyW') || (auto && !brake)), b(7), b(0)),
+      ...(stop ? { stop: true } : {}),
+      gas: stop ? 0 : Math.max(Number(has('ArrowUp', 'KeyW') || (auto && !brake)), b(7), b(0)),
       drift: has('Space') || b(2) > 0.5 || b(5) > 0.5,
       reset: has('KeyR') || b(4) > 0.5,
     }

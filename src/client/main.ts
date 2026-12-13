@@ -13,6 +13,7 @@ import { IDLE, type Controls } from '../shared/race.ts'
 import { validRoom, type Event as NetEvent, type Lobby, type Mode } from '../shared/protocol.ts'
 import { readPrefs, persist } from './profile.ts'
 import { AudioBus } from './audio.ts'
+import { Practice } from './render/practice.ts'
 import { Inputs } from './inputs.ts'
 import { Connection, Playback } from './net.ts'
 import { View, cameraNames, type Quality, type CameraMode } from './render/world.ts'
@@ -41,6 +42,7 @@ class Game {
   lobby?: Lobby
   race?: Playback
   hud?: RaceUI
+  private practice?: Practice
   private toastTimer = 0
   private lastSend = 0
   private sent = { ...IDLE }
@@ -70,7 +72,21 @@ class Game {
       if (ios) native('ready')
     })
     if (!p.named) this.panels.open('welcome')
+    else if (ios && !p.practiced) this.startLesson()
     else this.enter()
+  }
+  private startLesson() {
+    if (this.panels.current) this.dismiss()
+    this.setScreen('race-ui')
+    this.practice = new Practice(this.view, this.prefs.driver, (finished) => {
+      this.sound.cue(finished ? 'finish' : 'ready')
+      if (this.prefs.haptics) native(finished ? 'boost' : 'checkpoint')
+      if (finished) {
+        this.prefs.practiced = true
+        persist(this.prefs)
+        confetti($('race-ui'), Math.round(performance.now()))
+      }
+    })
   }
   private enter() {
     const params = new URLSearchParams(location.search)
@@ -523,6 +539,17 @@ class Game {
         this.garageForCup = true
         this.panels.open('garage')
         break
+      case 'practice':
+        if (ios && this.screen === 'menu') this.startLesson()
+        break
+      case 'end-lesson':
+        if (!this.practice) return
+        this.prefs.practiced = true
+        persist(this.prefs)
+        this.practice.dispose()
+        this.practice = undefined
+        this.setScreen('menu')
+        break
       case 'cup-start':
         p.level = this.level
         p.cup = startCup(
@@ -651,6 +678,10 @@ class Game {
   }
   private shortcut(key: string) {
     if (this.watching || !this.prefs.named) return
+    if (this.practice) {
+      if (key === 'Escape' || key === 'Cancel') this.action('end-lesson')
+      return
+    }
     if (key === 'KeyM') {
       this.action('sound')
       return
@@ -700,6 +731,7 @@ class Game {
     if (controls.reset && !this.sent.reset) this.holdReset = now + 135
     const changed =
       controls.brake !== this.sent.brake ||
+      controls.stop !== this.sent.stop ||
       controls.gas !== this.sent.gas ||
       controls.reset !== this.sent.reset ||
       controls.drift !== this.sent.drift ||
@@ -753,11 +785,13 @@ class Game {
       return
     }
     const r = this.race
-    const input = this.input.poll(this.prefs.auto)
+    const input = this.input.poll(!!this.practice || this.prefs.auto)
     if (this.holdReset > now) input.reset = true
     const controls = this.input.enabled ? input : IDLE
     const paused = (this.lobby?.solo || r?.start.freeDrive) && this.panels.current === 'pause'
-    if (this.screen === 'race-ui' && r && this.hud) {
+    if (this.practice) {
+      this.practice.draw(now, controls)
+    } else if (this.screen === 'race-ui' && r && this.hud) {
       if (!paused) {
         if (!r.start.freeDrive) this.sendControls(now, controls)
         const laps = r.cars[r.slot].laps.length

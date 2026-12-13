@@ -37,7 +37,44 @@ try {
         : route.abort(),
     )
     await page.goto('https://orbit-rally.vercel.app/')
-    await page.locator('html[data-rally-ready=yes] #race').waitFor({ timeout: 12000 })
+    const client = await page.context().newCDPSession(page)
+    const touch = (type, ...touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints })
+    const left = { x: 96, y: 175, id: 1 }
+    const right = { x: 730, y: 105, id: 1 }
+    const stage = (name) =>
+      page.locator('#lesson[data-stage="' + name + '"]').waitFor({ state: 'attached', timeout: 8000 })
+    await page.locator('html[data-rally-ready=yes] #skip-lesson').waitFor({ timeout: 12000 })
+    await stage('left')
+    if (!safeMode) {
+      await touch('touchStart', left)
+      await stage('right')
+      await touch('touchMove', right)
+      await stage('brake')
+      await touch('touchMove', { ...right, y: 240 })
+      await stage('drift')
+      await touch('touchEnd')
+      const box = await page.locator('#lesson .drift').boundingBox()
+      await touch('touchStart', left)
+      await touch('touchStart', left, { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 })
+      await page.locator('#lesson.charged').waitFor({ state: 'attached', timeout: 6000 })
+      await touch('touchEnd')
+      await stage('gates')
+      await page.getByText('Tap left to aim between the flags').waitFor({ timeout: 6000 })
+      await touch('touchStart', left)
+      await page.waitForTimeout(140)
+      await touch('touchEnd')
+      await stage('done')
+      await page.locator('#lesson-finish').tap()
+    } else {
+      await page.locator('#skip-lesson').tap()
+    }
+    await page.locator('#race').waitFor()
+    await page.reload()
+    await page.locator('html[data-rally-ready=yes] #race').waitFor({ timeout: 8000 })
+    await page.locator('[data-action=help]:visible').tap()
+    await page.locator('[data-action=practice]').tap()
+    await stage('left')
+    await page.locator('#skip-lesson').tap()
     assert.ok(await page.locator('img.brand').evaluate((img) => img.naturalWidth > 0))
     await page.locator('[data-action="free-drive"]:visible').tap()
     await page.locator('#race-ui').waitFor({ timeout: 6000 })
@@ -50,10 +87,6 @@ try {
     )
     const surface = page.locator('#steering-surface')
     assert.equal(await page.locator('[data-drive^="ArrowL"], [data-drive="ArrowRight"]').count(), 0)
-    const client = await page.context().newCDPSession(page)
-    const touch = (type, ...touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints })
-    const left = { x: 96, y: 175, id: 1 }
-    const right = { x: 730, y: 105, id: 1 }
     const turn = async () => (await surface.getAttribute('data-turn')) || ''
     await touch('touchStart', left)
     assert.equal(await turn(), 'left')
@@ -80,6 +113,14 @@ try {
       assert.equal(await turn(), '')
       assert.doesNotMatch(await button.getAttribute('class'), /held/)
     }
+    await touch('touchStart', left)
+    await touch('touchMove', { ...left, y: 270 })
+    assert.match(await surface.getAttribute('class'), /braking/)
+    assert.equal(await turn(), '')
+    await touch('touchStart', { ...left, y: 270 }, { ...right, id: 2 })
+    assert.equal(await turn(), 'right')
+    await touch('touchEnd')
+    assert.doesNotMatch(await surface.getAttribute('class'), /braking/)
     await page.locator('#race-ui [data-action="pause"]').tap()
     await page.locator('dialog[open]').waitFor({ timeout: 3000 })
     assert.equal(await turn(), '')
@@ -87,7 +128,7 @@ try {
     assert.deepEqual(requests, [])
     await page.close()
     console.log(
-      'Offline launch, Free Drive and touch steering passed',
+      'Offline launch, practice lot, Free Drive and touch steering passed',
       safeMode ? 'with lighter graphics' : 'with normal graphics',
     )
   }

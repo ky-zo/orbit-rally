@@ -12,6 +12,8 @@ Six cars, three laps and ten tiny planets. Orbit Rally is an original top-down a
 
 The iOS 17+ app runs the bundled game in WebKit in landscape. Solo racing, Free Drive and championships work offline. Online rooms use the production multiplayer service. Nicknames and personal times stay on the phone. The iOS build uses generic online names, native sharing, optional checkpoint and boost haptics, and pauses local driving when interrupted.
 
+On first launch, a skippable lesson in the practice lot covers turning, swipe braking, drifting and checkpoints. Replay it from **How to play**. After preparing the bundle, run `node tools/ios-startup.mjs` to check the lesson and offline startup.
+
 After installing Xcode, XcodeGen and the Node dependencies, run `ios/prepare.sh` and open `ios/OrbitRally.xcodeproj`. Run the script again after editing the web game. A Debug build on an iPhone 17 Pro Max simulator can capture the listing with `tools/capture-ios.sh SIMULATOR_UDID`. Inspect the frames before running `node tools/store-art.mjs build/simulator-shots` with Chrome installed. The race timing varies with simulator speed.
 
 ### Release builds
@@ -112,7 +114,7 @@ On every circuit, pass all nine checkpoints in order and cross the finish line g
 
 Steer into a corner while holding drift. Release when the meter turns blue to get a burst of speed. Keep off the shoulders and take the inside line. At a split, steer onto your chosen side before the divider. White arrows point to the shorter route. Gold arrows point to the longer one with a boost. **Recover** puts you near the center without advancing your lap.
 
-On a touchscreen, automatic acceleration is enabled by default. In the iPhone app, tap or hold either half of the race screen to turn that way. Slide across the middle to change direction. Use another finger to drift or brake. Disable **Auto-accelerate** in Settings for a separate gas pedal.
+On a touchscreen, automatic acceleration is enabled by default. In the iPhone app, tap or hold either half of the race screen to turn that way. Slide across the middle to change direction. Swipe down and hold to stop. The brake pedal can also reverse. Hold Drift while steering to charge a boost. Disable **Auto-accelerate** in Settings for a separate gas pedal.
 
 The menu supports **1** through **5** for Originals, **6** through **0** for Grand Prix, or the arrow keys to switch planets, **G** for the garage, **H** for help and **Enter** to race. **M** toggles sound. **F** toggles full screen when supported. Your car, paint, name, settings and fastest laps are saved in this browser.
 

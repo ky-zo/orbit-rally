@@ -78,7 +78,7 @@ export class Panels {
         <p>Race three laps around a rolling planet. First across the line wins!</p>
         ${
           ios
-            ? '<p>Tap or hold the left or right half of the screen to steer. Slide across the middle to switch direction. Use a second finger to brake or drift. Tap the camera for a different view, or the recovery arrow to return to the road.</p>'
+            ? '<p>Tap or hold the left or right half of the screen to steer. Slide across the middle to switch direction. Swipe down to brake and hold to stop. Hold the brake button to reverse. Tap the camera for a different view, or the recovery arrow to return to the road.</p>'
             : `<div class="key-list">
         ${[
           ['Steer', '← →', 'A D'],
@@ -109,7 +109,7 @@ export class Panels {
         }
         <p class="tip">${icon('boost')}<span>Hold drift through a turn. Release when the meter turns blue for a speed boost.</span></p>
         <p>Free Drive lets you explore every planet. Cross the start line, then pass each checkpoint in order and finish to clock a lap. Recover returns you to the course.</p>
-        <p>On touchscreens, auto-accelerate starts on. Use both thumbs to steer and drift.</p>
+        ${ios ? '<button class="pill" data-action="practice">Replay driving lesson</button>' : '<p>On touchscreens, auto-accelerate starts on. Use both thumbs to steer and drift.</p>'}
         <p>Gamepad controls use the left stick, triggers for gas and brake, and X to drift.</p>
         <button class="primary action" data-action="close"><span>Got it</span></button>`
     } else if (panel === 'settings') {

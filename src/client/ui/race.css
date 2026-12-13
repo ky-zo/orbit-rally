@@ -784,3 +784,172 @@
     transform: translateX(-50%);
   }
 }
+
+#steering-surface.braking::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, #ff481ea1, transparent 12%);
+}
+#steering-surface.braking ~ * .pedal.brake {
+  background: #ff866d;
+}
+.practice-name,
+#skip-lesson {
+  position: absolute;
+  top: var(--safe-t);
+  font-size: clamp(15px, 4vmin, 24px);
+}
+.practice-name {
+  left: var(--safe-l);
+  transform: rotate(-4deg);
+  margin-top: 0.5em;
+  color: var(--banana);
+  font-size: clamp(16px, 5.2vmin, 31px);
+}
+#skip-lesson {
+  right: var(--safe-r);
+  min-height: 44px;
+}
+.coach {
+  position: absolute;
+  top: var(--safe-t);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0d2145f5;
+  color: white;
+  text-align: center;
+  border: var(--line) solid var(--ink);
+  box-shadow: var(--depth);
+  padding: 0.65em 1.5em 0.85em;
+  border-radius: 1.4em;
+  font-size: clamp(12px, 3.55vmin, 22px);
+  max-width: 54%;
+  width: max-content;
+}
+.coach strong {
+  display: block;
+  color: var(--banana);
+  font-size: 1.85em;
+  margin-bottom: 0.12em;
+}
+#lesson-steps {
+  display: flex;
+  gap: 0.32em;
+  margin: 0.55em auto 0;
+  width: 9em;
+}
+#lesson-steps i {
+  flex: 1;
+  height: 0.33em;
+  background: #526989;
+  border-radius: 1em;
+}
+#lesson-steps .done {
+  background: #50f8b3;
+}
+#practice-speed,
+#lesson-finish {
+  position: absolute;
+  bottom: var(--safe-b);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(21px, 6vmin, 38px);
+}
+#lesson-finish {
+  bottom: var(--safe-b);
+  padding: 0.65em 1.1em;
+}
+#gesture {
+  display: none;
+  position: absolute;
+  top: 48%;
+  left: 18%;
+  color: var(--ink);
+  background: var(--banana);
+  border: var(--line) solid var(--ink);
+  box-shadow: var(--depth);
+  font-size: 9vmin;
+  width: 1.75em;
+  height: 1.75em;
+  border-radius: 50%;
+  place-items: center;
+}
+#lesson:is([data-stage='left'], [data-stage='right'], [data-stage='brake'], [data-stage='drift']) #gesture {
+  display: grid;
+}
+#lesson[data-stage='right'] #gesture {
+  left: auto;
+  right: 18%;
+}
+#lesson[data-stage='right'] #gesture svg {
+  transform: rotate(180deg);
+}
+#lesson[data-stage='brake'] #gesture {
+  background: #ff8564;
+}
+#lesson[data-stage='brake'] #gesture svg {
+  transform: rotate(-90deg);
+}
+#lesson[data-stage='drift']:not(.waiting-speed) .drift {
+  outline: 0.32em solid white;
+  outline-offset: 0.16em;
+}
+#lesson.charged .drift {
+  background: #42e4ff;
+}
+#lesson:is(.waiting-speed, .charged, [data-stage='done']) #gesture,
+#lesson[data-stage='done'] :is(#practice-speed, .touch-group) {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #gesture {
+    animation: prompt 1s ease-in-out infinite alternate;
+  }
+  #lesson[data-stage='brake'] #gesture {
+    animation: swipe 1.35s ease-in-out infinite;
+  }
+}
+@keyframes prompt {
+  to {
+    scale: 1.14;
+  }
+}
+@keyframes swipe {
+  0% {
+    translate: 0 -50%;
+    opacity: 0;
+  }
+  22%,
+  74% {
+    opacity: 1;
+  }
+  100% {
+    translate: 0 70%;
+    opacity: 0;
+  }
+}
+
+#lesson-charge {
+  display: none;
+  position: absolute;
+  bottom: calc(var(--safe-b) + 8vmin);
+  left: 42%;
+  width: 16%;
+  height: 2.6vmin;
+  border: var(--line) solid var(--ink);
+  background: var(--dark);
+  border-radius: 1em;
+  overflow: hidden;
+}
+#lesson[data-stage='drift']:not(.waiting-speed) #lesson-charge {
+  display: block;
+}
+#lesson-charge div {
+  width: var(--charge);
+  height: 100%;
+  background: var(--banana);
+}
+.charged #lesson-charge div {
+  background: #42e4ff;
+}
