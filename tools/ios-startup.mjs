@@ -53,10 +53,16 @@ try {
       await touch('touchMove', { ...right, y: 240 })
       await stage('drift')
       await touch('touchEnd')
+      const cue = (name) =>
+        page.locator('#lesson[data-cue="' + name + '"]').waitFor({ state: 'attached', timeout: 6000 })
+      await cue('steer')
       const box = await page.locator('#lesson .drift').boundingBox()
       await touch('touchStart', left)
+      await cue('add-drift')
       await touch('touchStart', left, { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 })
-      await page.locator('#lesson.charged').waitFor({ state: 'attached', timeout: 6000 })
+      await cue('hold')
+      await cue('release')
+      assert.equal(await page.locator('#lesson-title').textContent(), 'Lift both thumbs!')
       await touch('touchEnd')
       await stage('gates')
       await page.getByText('Tap left to aim between the flags').waitFor({ timeout: 6000 })
@@ -128,7 +134,7 @@ try {
     assert.deepEqual(requests, [])
     await page.close()
     console.log(
-      'Offline launch, practice lot, Free Drive and touch steering passed',
+      'Offline launch, practice planet, Free Drive and touch steering passed',
       safeMode ? 'with lighter graphics' : 'with normal graphics',
     )
   }

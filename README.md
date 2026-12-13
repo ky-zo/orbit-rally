@@ -12,7 +12,7 @@ Six cars, three laps and ten tiny planets. Orbit Rally is an original top-down a
 
 The iOS 17+ app runs the bundled game in WebKit in landscape. Solo racing, Free Drive and championships work offline. Online rooms use the production multiplayer service. Nicknames and personal times stay on the phone. The iOS build uses generic online names, native sharing, optional checkpoint and boost haptics, and pauses local driving when interrupted.
 
-On first launch, a skippable lesson in the practice lot covers turning, swipe braking, drifting and checkpoints. Replay it from **How to play**. After preparing the bundle, run `node tools/ios-startup.mjs` to check the lesson and offline startup.
+On first launch, a skippable lesson on Practice Planet covers turning, swipe braking, drifting and checkpoints. During the drift lesson, hold the left side with one thumb, then hold Drift with the other. Lift both thumbs when the prompt turns blue. Replay it from **How to play**. After preparing the bundle, run `node tools/ios-startup.mjs` to check the lesson and offline startup.
 
 After installing Xcode, XcodeGen and the Node dependencies, run `ios/prepare.sh` and open `ios/OrbitRally.xcodeproj`. Run the script again after editing the web game. A Debug build on an iPhone 17 Pro Max simulator can capture the listing with `tools/capture-ios.sh SIMULATOR_UDID`. Inspect the frames before running `node tools/store-art.mjs build/simulator-shots` with Chrome installed. The race timing varies with simulator speed.
 

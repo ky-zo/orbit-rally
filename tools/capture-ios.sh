@@ -22,6 +22,7 @@ capture_scene() {
   fi
   sips -g pixelWidth "$file" | grep -q 'pixelWidth: 2868'
 }
+capture_scene practice 0 4 practice
 capture_scene garage 0 4 garage
 capture_scene championship 0 3 championship
 capture_scene grand-prix 0 3 grand-prix

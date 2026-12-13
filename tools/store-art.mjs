@@ -10,6 +10,7 @@ const scenes = [
   ['championship', 'BUILD', 'YOUR CUP', '#ff783b', '#bc1140'],
   ['garage', 'EARN XP', 'UNLOCK CARS', '#15dab8', '#065a94'],
   ['monaco', 'RACE', 'OFFLINE', '#28c1ff', '#2341b8'],
+  ['practice', 'LEARN TO', 'DRIVE', '#fb598b', '#650e91'],
 ]
 const url = async (file, type = 'image/png') =>
   'data:' + type + ';base64,' + (await readFile(file)).toString('base64')

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DrivingLesson } from '../src/client/lesson.ts'
+import { DrivingLesson, gateAhead } from '../src/client/lesson.ts'
 import { VEHICLES } from '../src/shared/data.ts'
 import { IDLE, sanitizeInput } from '../src/shared/race.ts'
 
@@ -47,12 +47,47 @@ test('A missed checkpoint resets ahead without counting as a pass', () => {
   const lesson = new DrivingLesson(0)
   lesson.started = true
   lesson.step = 4
-  lesson.gate = { x: 14, s: 1, yaw: 0 }
+  lesson.gate = gateAhead(lesson.pose, 1, 14)
   lesson.car.speed = 14
   for (let i = 0; i < 14; i++) lesson.tick(gas)
   assert.equal(lesson.passed, 0)
   assert.ok(lesson.missed)
   for (let i = 0; i < 30; i++) lesson.tick(gas)
-  assert.ok(lesson.gate && lesson.gate.s > lesson.car.s)
-  assert.equal(lesson.passed, 0)
+  assert.ok(lesson.gate)
+  for (let i = 0; i < 90; i++) lesson.tick(gas)
+  assert.equal(lesson.passed, 1)
+})
+
+test('Drift instructions follow the actual thumbs, including pressing Drift first', () => {
+  for (const first of [left, { ...gas, drift: true }]) {
+    const lesson = new DrivingLesson(0)
+    lesson.started = true
+    lesson.step = 3
+    lesson.car.speed = 14
+    lesson.tick(gas)
+    assert.equal(lesson.driftCue, 'steer')
+    for (let i = 0; i < 120; i++) lesson.tick(first)
+    assert.equal(lesson.driftCue, first.drift ? 'add-steer' : 'add-drift')
+    lesson.tick({ ...left, drift: true })
+    assert.equal(lesson.driftCue, 'hold')
+    lesson.tick(gas)
+    assert.equal(lesson.driftCue, 'steer')
+    for (let i = 0; i < 66; i++) lesson.tick({ ...left, drift: true })
+    assert.equal(lesson.driftCue, 'release')
+    lesson.tick(first)
+    assert.equal(lesson.driftCue, first.drift ? 'lift-drift' : 'lift-steer')
+    lesson.tick(gas)
+    assert.equal(lesson.stage, 'gates')
+    assert.ok(lesson.car.boost > 0)
+  }
+})
+
+test('Practice car circles the planet and remains on the sphere', () => {
+  const lesson = new DrivingLesson(0)
+  lesson.started = true
+  lesson.car.speed = 14
+  const start = lesson.pose.clone()
+  for (let i = 0; i < 808; i++) lesson.tick(gas)
+  assert.ok(Math.abs(lesson.pose.length() - 1) < 1e-10)
+  assert.ok(lesson.pose.angleTo(start) < 0.01)
 })

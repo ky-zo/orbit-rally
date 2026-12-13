@@ -71,13 +71,13 @@ final class RaceController: UIViewController, WKNavigationDelegate, WKScriptMess
       if let scenario = ProcessInfo.processInfo.environment["RALLY_SCENARIO"] {
         let choices = [
           "race", "championship", "garage", "friends", "free-drive", "settings", "times",
-          "grand-prix", "host",
+          "grand-prix", "host", "practice",
         ]
         if choices.contains(scenario) {
           let track = Int(ProcessInfo.processInfo.environment["RALLY_TRACK"] ?? "") ?? 0
           let script = """
             const prefs = JSON.parse(localStorage.getItem('orbit-rally.v2') || '{}')
-            Object.assign(prefs, {track: \(track), camera: 'steady', practiced: true, solo: true, auto: true, driver: {name:'Racer',model:0,paint:1}})
+            Object.assign(prefs, {track: \(track), camera: 'steady', practiced: '\(scenario)' !== 'practice', solo: true, auto: true, driver: {name:'Racer',model:0,paint:1}})
             localStorage.setItem('orbit-rally.v2', JSON.stringify(prefs))
             window.addEventListener('load', () => {
               const tap = action => document.querySelector('[data-action="' + action + '"]')?.click()
