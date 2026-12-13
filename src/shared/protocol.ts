@@ -33,6 +33,7 @@ export interface Lobby {
 }
 
 export interface RaceStart {
+  freeDrive?: boolean
   seed: number
   type: 'race'
   track: number

@@ -381,7 +381,6 @@ export interface Profile {
   name: string
   model: number
   paint: number
-  assist: boolean
 }
 export interface Driver extends Profile {
   id: string

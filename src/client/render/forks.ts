@@ -1,7 +1,7 @@
 import { Float32BufferAttribute } from 'three'
 import type { Circuit } from '../../shared/circuit.ts'
 import { Batch, TAU, paintMaterial, type Ink } from './kit.ts'
-import { bark, gold, iron, ivory, navy, silver, wood } from './set.ts'
+import { gold, ivory, navy, silver, wood } from './set.ts'
 
 const orange = '#ff7c10',
   ice = '#57ffff',
@@ -9,7 +9,7 @@ const orange = '#ff7c10',
 
 // Each section joins two exact rail endpoints. On the inside of a bend
 // the shorter rail also has a different pitch as it comes off the bridge.
-function rails(b: Batch, c: Circuit, start: number, end: number, side: number, inside: boolean) {
+function kerbs(b: Batch, c: Circuit, start: number, end: number, side: number, inside: boolean) {
   const metal = c.index === 1
   const count = Math.ceil((end - start) / 1.72)
   const joint = (i: number) => {
@@ -17,7 +17,7 @@ function rails(b: Batch, c: Circuit, start: number, end: number, side: number, i
     const fork = c.forkAt(s)
     if (inside && (!fork || fork.inner < 0.82)) return
     const x = side * (inside ? fork!.inner - 0.43 : c.outer(s) + 0.45)
-    return c.position(s, x, 0.72)
+    return c.position(s, x, -0.09)
   }
   let a = joint(0)
   for (let i = 1; i <= count; i++) {
@@ -28,19 +28,8 @@ function rails(b: Batch, c: Circuit, start: number, end: number, side: number, i
       const slope = Math.asin(dir.clone().normalize().dot(n.clone().normalize()))
       const len = dir.length() + 0.08
       b.at(n, n.clone().normalize(), dir)
-      if (metal) {
-        b.box(navy, [0, -0.226, 0], [0.63, 1.46, len], [slope, 0, 0])
-        b.box(inside ? (i % 4 < 2 ? ivory : orange) : orange, [0, 0.557, 0], [0.596, 0.164, len], [slope, 0, 0])
-        if (i % 3 === 0) b.box(ice, [0, 0.663, 0], [0.34, 0.076, 0.35], [slope, 0, 0])
-      } else {
-        b.box(wood, [0, 0.211, 0], [0.321, 0.312, len], [slope, 0, 0])
-        b.box(bark, [0, -0.29, 0], [0.236, 0.213, len], [slope, 0, 0])
-      }
-      if (i % 2 === 0) {
-        b.at(p, p.clone().normalize(), dir)
-        b.cylinder(metal ? iron : bark, [0, -0.48, 0], 0.218, 0.247, 1.94, undefined, 7)
-        if (!metal) b.cylinder(inside ? '#ff5995' : '#ffc041', [0, 0.533, 0], 0.239, 0.236, 0.182, undefined, 7)
-      }
+      const color = metal ? (inside && i % 4 < 2 ? ivory : orange) : wood
+      b.box(color, [0, 0, 0], [0.55, 0.23, len], [slope, 0, 0])
     }
     a = p
   }
@@ -120,9 +109,9 @@ export function buildForks(c: Circuit, time: { value: number }) {
   for (const fork of c.forks) {
     const { start, end } = fork
     for (const side of [-1, 1]) {
-      // Overlap the last ordinary guardrail at the edge of the split.
-      rails(b, c, start - 2.25, end + 2.25, side, false)
-      rails(b, c, start, end, side, true)
+      // Overlap the last ordinary kerb at the edge of the split.
+      kerbs(b, c, start - 2.25, end + 2.25, side, false)
+      kerbs(b, c, start, end, side, true)
     }
     const midpoint = (start + end) / 2
     const place = (s: number, x: number, size: number) => {

@@ -12,3 +12,12 @@ data/
 
 # Local renders and offline exports
 preview/
+
+# Native outputs and local signing
+ios/Web/
+ios/*.xcodeproj/
+*.xcarchive/
+*.ipa
+*.p8
+*.p12
+*.mobileprovision

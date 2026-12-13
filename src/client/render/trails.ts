@@ -86,7 +86,15 @@ export class Trails {
     for (let i = 0; i < cars.length; i++) {
       const v = cars[i]
       const sliding = v.slide || Math.abs(v.slip) > 2.25 || v.hit > 0.25
-      if (v.air > 0.043 || v.recovery > 0 || v.speed < 4 || v.finished || (!sliding && !grit)) {
+      if (
+        v.offRoad > 0 ||
+        v.roam ||
+        v.air > 0.043 ||
+        v.recovery > 0 ||
+        v.speed < 4 ||
+        v.finished ||
+        (!sliding && !grit)
+      ) {
         this.prior[2 * i] = this.prior[2 * i + 1] = undefined
         continue
       }

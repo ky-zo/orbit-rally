@@ -1,3 +1,4 @@
+import { Vector3 } from 'three'
 import { mapGP, cornerName } from './gp.ts'
 import { LAPS, PAINTS, SLOTS, SERIES_SIZE, TRACKS, VEHICLES, clamp, type Driver } from '../../shared/data.ts'
 import { DIFFICULTIES, formatTime, ranking, raceLap } from '../../shared/race.ts'
@@ -18,13 +19,13 @@ export function safe(value: string) {
 const driverPic = (d: Driver) =>
   `<img draggable="false" class="driver-pic" src="${carPic(d.model, d.paint)}" alt="${VEHICLES[d.model].name}">`
 
-export function renderLobby(l: Lobby, id: string, audio: AudioBus, first: boolean) {
+export function renderLobby(l: Lobby, id: string, audio: AudioBus, first: boolean, completed: number) {
   if (first) {
     $('lobby').innerHTML = `
       <div class="curtain"></div>
       <div class="overlay-panel"><div class="panel grid-panel">
         ${btn('leave', 'close', 'Leave lobby', 'dismiss')}
-        <h2 class="title">${l.cup ? 'Round ' + ((l.track % SERIES_SIZE) + 1) + ' / ' + SERIES_SIZE : l.solo ? 'Solo race' : l.code ? 'Friend lobby' : 'Race lobby'}</h2>
+        <h2 class="title">${l.cup ? 'Round ' + (completed + 1) + ' / ' + SERIES_SIZE : l.solo ? 'Solo race' : l.code ? 'Friend lobby' : 'Race lobby'}</h2>
         <div class="selected-track">
           <img src="${trackPic(l.track)}" alt=""><div>
           <h3 class="title">${TRACKS[l.track].name}</h3>
@@ -149,6 +150,15 @@ class MiniMap {
     const ctx = this.context
     ctx.clearRect(0, 0, 448, 448)
     ctx.drawImage(this.bg, 0, 0)
+    const next = this.c.checkpoints[r.cars[r.slot].checkpoint]
+    const [gx, gy] = this.project(this.c.frame(next).n)
+    ctx.beginPath()
+    ctx.arc(this.x + gx * this.mult, this.y + gy * this.mult, 20, 0, Math.PI * 2)
+    ctx.fillStyle = '#ffdc19'
+    ctx.fill()
+    ctx.strokeStyle = '#10264e'
+    ctx.lineWidth = 6
+    ctx.stroke()
     const slots = r.cars
       .map((_, i) => i)
       .filter((i) => i !== r.slot)
@@ -157,11 +167,21 @@ class MiniMap {
       const f = this.c.frame(r.cars[i].s),
         arm = this.c.forkAt(r.cars[i].s)
       const [x, y] = this.project(
-          arm ? lateral(f, Math.sign(r.cars[i].x) * (arm.inner + (arm.width - this.c.gate) * 0.5) * 1.48) : f.n,
+          r.cars[i].roam
+            ? new Vector3().fromArray(r.cars[i].roam!.normal)
+            : arm
+              ? lateral(f, Math.sign(r.cars[i].x) * (arm.inner + (arm.width - this.c.gate) * 0.5) * 1.48)
+              : f.n,
         ),
         me = i === r.slot
       ctx.beginPath()
-      ctx.arc(this.x + x * this.mult, this.y + y * this.mult, me ? 18.7 : 12.48, 0, Math.PI * 2)
+      ctx.arc(
+        clamp(this.x + x * this.mult, 22, 426),
+        clamp(this.y + y * this.mult, 22, 426),
+        me ? 18.7 : 12.48,
+        0,
+        Math.PI * 2,
+      )
       ctx.fillStyle = PAINTS[r.start.roster[i].paint]
       ctx.strokeStyle = '#10264e'
       ctx.lineWidth = 6.25
@@ -200,14 +220,17 @@ export class RaceUI {
     auto: boolean,
   ) {
     $('race-ui').innerHTML = `
-      <div class="standing">
+      ${r.start.freeDrive ? '<div class="standing free-best"><span>Best lap</span><b id="free-best"></b></div>' : ''}
+      <div class="standing" ${r.start.freeDrive ? 'hidden' : ''}>
         <div class="sticker" id="place"></div>
         <ol id="leaders"></ol>
       </div>
       <div class="timing">
-        <div>${icon('flag')}<span class="title">Lap <b id="lap">1</b>/${LAPS}</span></div>
+        <div>${icon('flag')}<span class="title">${r.start.freeDrive ? 'Free Drive' : 'Lap'} <b id="lap" ${r.start.freeDrive ? 'hidden' : ''}>1</b>${r.start.freeDrive ? '' : '/' + LAPS}</span></div>
         <span class="running-time">${icon('time')} <span id="timer">0:00.000</span></span>
       </div>
+      <div id="next-gate"><i id="bearing">↑</i><span id="gate-label"></span></div>
+      <button class="round" id="recover" data-action="recover" title="Recover (R)" aria-label="Recover">${icon('reset')}</button>
       <div class="tools race-tools">
         ${btn('sound', 'sound', 'Sound (M)', 'race-volume')}
         ${btn('camera', 'camera', 'Change camera (C)')}
@@ -249,7 +272,7 @@ export class RaceUI {
         : 'Hold Gas to accelerate'
       : `<span>${auto ? 'Auto-accelerate on' : '<kbd>↑</kbd> Gas'}</span><span><kbd>←</kbd><kbd>→</kbd> Steer</span><span><kbd>↓</kbd> Brake</span><span><kbd>Space</kbd> Drift</span>`
   }
-  update(view: View, audio: AudioBus, now: number) {
+  update(view: View, audio: AudioBus, now: number, practiceBest?: number) {
     const { cars, slot, clock, start } = this.r
     const v = cars[slot],
       order = ranking(cars)
@@ -265,12 +288,32 @@ export class RaceUI {
         .join('')
     }
     if (this.r.c.index >= SERIES_SIZE) {
-      const corner = clock > 0 ? cornerName(this.r.c, v.s) : ''
+      const corner = clock > 0 && !v.roam ? cornerName(this.r.c, v.s) : ''
       write('corner', corner)
       show('corner', !!corner)
     }
+    if (start.freeDrive) write('free-best', formatTime(practiceBest ?? -1))
     write('lap', String(raceLap(v)))
-    write('timer', formatTime(Math.max(0, clock)))
+    const gates = this.r.c.checkpoints
+    const target = gates[v.checkpoint]
+    const gate =
+      v.checkpoint === 0
+        ? 'Start'
+        : v.checkpoint === gates.length - 1
+          ? 'Finish'
+          : 'Checkpoint ' + v.checkpoint + '/' + (gates.length - 2)
+    const missed = !v.roam && v.s >= v.laps.length * this.r.c.length + target
+    write('gate-label', (missed ? 'Missed · ' : '') + gate)
+    $('bearing').style.transform = 'rotate(' + view.gateBearing(slot, target) + 'rad)'
+    show(
+      'recover',
+      !!v.roam ||
+        missed ||
+        v.offRoad > 0 ||
+        this.r.start.freeDrive === true ||
+        $('race-ui').classList.contains('touch'),
+    )
+    write('timer', formatTime(Math.max(0, start.freeDrive ? (v.checkpoint ? clock - v.time : 0) : clock)))
     write('velocity', String(Math.round(Math.abs(v.speed) * 6.27)))
     const boosting = v.boost > 0,
       charged = v.charge >= 0.62
@@ -281,24 +324,28 @@ export class RaceUI {
       const d = circleDiff(v.s - start, this.r.c.length)
       return d > -37 && d < 0
     })
-    const feedback = fork
-      ? fork.side < 0
-        ? 'Boost left'
-        : 'Boost right'
-      : boosting
-        ? 'Boost!'
-        : v.air > 0.39
-          ? 'Air time!'
-          : charged
-            ? 'Release!'
-            : v.slide
-              ? 'Drift'
-              : v.recovery > 0.5
-                ? 'Recovered'
-                : ''
+    const feedback =
+      v.offRoad > 0 && !start.freeDrive
+        ? 'Off track'
+        : fork
+          ? fork.side < 0
+            ? 'Boost left'
+            : 'Boost right'
+          : boosting
+            ? 'Boost!'
+            : v.air > 0.39
+              ? 'Air time!'
+              : charged
+                ? 'Release!'
+                : v.slide
+                  ? 'Drift'
+                  : v.recovery > 0.5
+                    ? 'Recovered'
+                    : ''
     write('feedback', feedback)
     let cue = clock < -3 ? '' : clock <= 0 ? String(Math.ceil(-clock)) : clock < 0.811 ? 'Go!' : ''
     if (cue === '0') cue = 'Go!'
+    if (start.freeDrive) cue = ''
     if (cue !== this.cue) {
       this.cue = cue
       $('countdown').innerHTML = cue ? `<span class="title sticker">${cue}</span>` : ''
@@ -332,7 +379,7 @@ export class RaceUI {
       this.lastLap = v.laps.length
       this.lastNotice = clock + 2.18
     }
-    const left = (this.r.state?.finishBy ?? 210) - clock
+    const left = start.freeDrive ? Infinity : (this.r.state?.finishBy ?? 210) - clock
     const notice =
       left <= 15
         ? Math.max(1, Math.ceil(left)) + 's to finish'

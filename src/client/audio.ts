@@ -303,7 +303,7 @@ export class AudioBus {
       now = ac.currentTime
     const dt = clamp(now - this.last, 0.001, 0.12)
     this.last = now
-    const enclosed = 1 - smooth(-1.8, 4.1, coverDistance(r.c, me.s))
+    const enclosed = me.roam ? 0 : 1 - smooth(-1.8, 4.1, coverDistance(r.c, me.s))
     this.reflections?.gain.setTargetAtTime(enclosed * 0.36, now, 0.048)
     let rush = 0,
       side = 0
@@ -340,7 +340,7 @@ export class AudioBus {
       const dx = v.x - me.x,
         dz = circleDiff(v.s - me.s, r.c.length)
       const relative = me.speed - v.speed
-      const distance = Math.hypot(dx, dz)
+      const distance = v.roam || me.roam ? Infinity : Math.hypot(dx, dz)
       const near = 1 / (1 + (distance / 8.8) ** 2)
       const pass = near * smooth(2, 17, Math.abs(relative))
       const doppler = 1 + clamp(relative * 0.009, -0.18, 0.18) * Math.tanh(dz / 4)
@@ -374,7 +374,7 @@ export class AudioBus {
     const verge = arm
       ? Math.min(arm.outer - Math.abs(me.x), Math.abs(me.x) - arm.inner)
       : r.c.gate - Math.abs(me.x)
-    const crossing = onFord(r.c, me.s) && me.air < 0.17
+    const crossing = !me.roam && onFord(r.c, me.s) && me.air < 0.17
     if (crossing && !this.wet && !me.finished && speed > 0.18) {
       const splash = Math.min(1, speed)
       this.burst(0, 0.46, 437, 1650, splash * 0.32)

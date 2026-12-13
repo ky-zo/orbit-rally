@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getCircuit } from '../src/shared/circuit.ts'
 import { FIXED, LAPS, TRACKS, VEHICLES, type Driver } from '../src/shared/data.ts'
-import { advance, DIFFICULTIES, gridCar, Heat, IDLE } from '../src/shared/race.ts'
+import { advance, cpuPilot, DIFFICULTIES, gridCar, Heat, IDLE } from '../src/shared/race.ts'
 
 const drivers = VEHICLES.map((car, i): Driver => ({
   name: car.name,
@@ -11,7 +11,6 @@ const drivers = VEHICLES.map((car, i): Driver => ({
   model: i,
   paint: i,
   bot: true,
-  assist: true,
 }))
 
 test('Turbo Heights and Mushroom Wilds both offer route choices', () => {
@@ -55,13 +54,14 @@ for (const [track, def] of TRACKS.entries()) {
 
     test(def.name + ' lets a driver choose, stay on one branch and merge', () => {
       for (const side of [-1, 1]) {
-        const v = { ...gridCar(0), s: fork.start - 1, x: 0, speed: 24 }
+        const v = { ...gridCar(0), s: fork.start - 1, x: side * 2, speed: 15 }
         const driver = { ...drivers[0], bot: false }
         let boosted = false,
           outside = false
         for (let i = 0; i < 600 && v.s < fork.end; i++) {
-          const steer = v.s < fork.start + 2 ? side : 0
-          advance(v, driver, { ...IDLE, gas: 1, steer }, c, FIXED)
+          const input = v.s < fork.start + 2 ? { ...IDLE, gas: 1, steer: side } : cpuPilot(c, [v], 0, 0.5, 1, 0)
+          if (v.speed > 17) input.gas = 0
+          advance(v, driver, input, c, FIXED)
           boosted ||= v.boost > 0
           outside ||= Math.abs(v.x) > c.gate
           const arm = c.forkAt(v.s)
@@ -71,6 +71,7 @@ for (const [track, def] of TRACKS.entries()) {
         assert.equal(boosted, side === fork.side)
         assert.ok(outside)
 
+        v.checkpoint = c.checkpoints.findIndex((s) => s > fork.boost)
         v.s = fork.boost
         v.speed = 25
         v.x = side * c.forkAt(v.s)!.center
@@ -78,8 +79,10 @@ for (const [track, def] of TRACKS.entries()) {
         assert.ok(v.x * side > c.gate)
         for (let i = 0; i < 65; i++) {
           advance(v, driver, { ...IDLE, gas: 1, steer: -side }, c, FIXED)
+          if (v.roam) break
           assert.ok(v.x * side >= c.forkAt(v.s)!.inner)
         }
+        assert.ok(v.roam, 'The median is open to exploration')
       }
     })
 

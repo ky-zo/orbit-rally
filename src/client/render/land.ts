@@ -197,7 +197,7 @@ export class Landscape {
     }
     this.map!.needsUpdate = true
   }
-  build() {
+  *build() {
     const canvas = document.createElement('canvas')
     canvas.width = 2048
     canvas.height = 1024
@@ -214,6 +214,7 @@ export class Landscape {
     const colors = new Float32Array(p.count * 3),
       info = new Float32Array(p.count * 2)
     for (let i = 0; i < p.count; i++) {
+      if (i % 4096 === 0) yield
       n.fromBufferAttribute(p, i).normalize()
       const { distance, s } = this.c.closest(n)
       const { shore, biome, height, rough } = this.sample(n, distance, s)

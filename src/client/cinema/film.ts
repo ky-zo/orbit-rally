@@ -29,7 +29,7 @@ class Convoy {
   readonly cars = cast.map(gridCar)
   constructor(public world: World) {
     const model = [1, 0, 3, 2, 5][world.index] ?? 1
-    world.grid(cast.map((i) => ({ model: (model + i) % 6, paint: palette[i], name: '', assist: true })))
+    world.grid(cast.map((i) => ({ model: (model + i) % 6, paint: palette[i], name: '' })))
   }
   update(t: number, dt: number, height: number) {
     const { c, karts, fx, trails } = this.world

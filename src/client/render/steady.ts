@@ -22,16 +22,18 @@ export class SteadyCamera {
     this.track = undefined
   }
 
-  step(c: Circuit, distance: number, dt: number) {
+  step(c: Circuit, distance: number, dt: number, surface?: Vector3) {
     this.target.set(0, 0, 0)
-    for (let i = -8; i <= 8; i++) {
-      const a = mod((distance + 8 + i * 5) / c.step, c.size)
-      const j = Math.floor(a),
-        f = a - j
-      const weight = Math.exp(-0.5 * (i / 4) ** 2)
-      this.target.addScaledVector(c.samples[j].n, weight * (1 - f))
-      this.target.addScaledVector(c.samples[(j + 1) % c.size].n, weight * f)
-    }
+    if (surface) this.target.copy(surface)
+    else
+      for (let i = -8; i <= 8; i++) {
+        const a = mod((distance + 8 + i * 5) / c.step, c.size)
+        const j = Math.floor(a),
+          f = a - j
+        const weight = Math.exp(-0.5 * (i / 4) ** 2)
+        this.target.addScaledVector(c.samples[j].n, weight * (1 - f))
+        this.target.addScaledVector(c.samples[(j + 1) % c.size].n, weight * f)
+      }
     this.target.normalize()
     if (this.track !== c) {
       this.track = c

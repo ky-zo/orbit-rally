@@ -21,7 +21,6 @@ function profile(p: Profile) {
     name: cleanName(p.name),
     model: validIndex(p.model, VEHICLES) ? p.model : 0,
     paint: validIndex(p.paint, PAINTS) ? p.paint : 0,
-    assist: p.assist !== false,
   }
 }
 
@@ -69,7 +68,7 @@ export class Room {
     const i = p.slot!
     this.peers.delete(p)
     if (this.heat && !this.heat.cars[i].finished) {
-      const ai = { ...this.heat.drivers[i], bot: true, assist: true }
+      const ai = { ...this.heat.drivers[i], bot: true }
       this.heat.drivers[i] = ai
       this.roster[i] = ai
       this.broadcast({ type: 'grid', roster: this.heat.drivers })
@@ -96,7 +95,7 @@ export class Room {
     const name = BOT_NAMES[unique(BOT_NAMES.length, (n) => !this.roster.some((x) => x?.name === BOT_NAMES[n]))]
     const model = unique(VEHICLES.length, (n) => !this.roster.some((x) => x?.model === n))
     const paint = unique(PAINTS.length, (n) => !this.roster.some((x) => x?.paint === n))
-    this.roster[i] = { id: 'bot' + this.serial++, bot: true, slot: i, assist: true, name, model, paint }
+    this.roster[i] = { id: 'bot' + this.serial++, bot: true, slot: i, name, model, paint }
   }
   syncLobby() {
     const lobby: Lobby = {

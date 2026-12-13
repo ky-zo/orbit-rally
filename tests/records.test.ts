@@ -6,7 +6,7 @@ import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { IDLE } from '../src/shared/race.ts'
+import { cpuPilot } from '../src/shared/race.ts'
 import { Rooms, type Peer } from '../src/shared/rooms.ts'
 import { Records, serveTimes } from '../src/server/records.ts'
 import type { FinishRecord, TimeBoard } from '../src/shared/records.ts'
@@ -174,7 +174,7 @@ test('a championship round publishes only the human finish calculated by the sim
   }
   rooms.handle(peer, {
     type: 'join',
-    profile: { name: 'Tess', model: 0, paint: 2, assist: true },
+    profile: { name: 'Tess', model: 0, paint: 2 },
     mode: 'cup',
     level: 0,
     cupSeed: 123,
@@ -183,10 +183,11 @@ test('a championship round publishes only the human finish calculated by the sim
   })
   rooms.handle(peer, { type: 'start' })
   rooms.step()
-  const car = peer.room!.heat!.cars[0]
+  const heat = peer.room!.heat!
+  const car = heat.cars[0]
   assert.equal(records.board(0).race.length, 0)
   for (let i = 0; i < 13500 && peer.room; i++) {
-    if (i % 8 === 0) rooms.handle(peer, { type: 'drive', controls: { ...IDLE, gas: 1 } })
+    rooms.handle(peer, { type: 'drive', controls: cpuPilot(heat.c, heat.cars, 0, 0.6, 2, 0) })
     rooms.step()
   }
   assert.equal(finishes.length, 1)

@@ -12,10 +12,11 @@ import {
   Vector3,
 } from 'three'
 import { type Circuit, lateral, roadUp } from '../../shared/circuit.ts'
-import { RADIUS, clamp } from '../../shared/data.ts'
+import { RADIUS, clamp, mix, smooth } from '../../shared/data.ts'
 import type { VehicleState } from '../../shared/race.ts'
 import { basis, V } from './kit.ts'
 import { onFord, spray } from './ford.ts'
+import type { Landscape } from './land.ts'
 import { makeCar } from './cars.ts'
 
 export function shadow() {
@@ -164,12 +165,18 @@ export class Kart {
     this.model = makeCar(id, paint)
     this.root.add(this.model, this.ground)
   }
-  place(c: Circuit, car: VehicleState, dt: number, fx?: RaceEffects, scale = 1) {
+  place(c: Circuit, car: VehicleState, dt: number, fx?: RaceEffects, scale = 1, land?: Landscape) {
     const f = c.frame(car.s)
-    const n = lateral(f, car.x)
-    const tangent = f.ahead.clone().applyAxisAngle(n, -car.yaw)
-    const up = roadUp(f, n, car.x)
-    this.root.position.copy(n).multiplyScalar(RADIUS + f.elevation + car.x * f.bank - 0.051)
+    const n = car.roam ? new Vector3().fromArray(car.roam.normal) : lateral(f, car.x)
+    const tangent = car.roam
+      ? new Vector3().fromArray(car.roam.forward)
+      : f.ahead.clone().applyAxisAngle(n, -car.yaw)
+    const outside = car.roam ? 1 : smooth(0, 1.55, Math.abs(car.x) - c.outer(car.s))
+    const surface = outside && land ? land.sample(n) : undefined
+    const up = roadUp(f, n, car.x).lerp(n, outside).normalize()
+    const deck = f.elevation + car.x * f.bank - 0.051
+    const h = surface ? mix(deck, surface.height + 0.06, outside) : deck
+    this.root.position.copy(n).multiplyScalar(RADIUS + h)
     this.root.quaternion.setFromRotationMatrix(basis(up, tangent))
     this.root.scale.setScalar(scale)
     this.ground.material.uniforms.opacity.value = clamp(1 - car.air * 0.117, 0.28, 1)
@@ -187,8 +194,8 @@ export class Kart {
       .addScaledVector(heading, -2.22)
       .addScaledVector(n, car.air + 0.318)
     const boosting = car.boost > 0
-    const wet = onFord(c, car.s) && car.air < 0.17 && car.speed > 3
-    const loose = c.index === 3 || c.index === 2
+    const wet = (surface ? surface.shore < 0 : onFord(c, car.s)) && car.air < 0.17 && car.speed > 3
+    const loose = !!surface || c.index === 3 || c.index === 2
     const rnd = Math.random
     this.accumulator = Math.min(this.accumulator + dt, 0.08)
     while (this.accumulator >= 1 / 45) {
@@ -216,7 +223,11 @@ export class Kart {
         if (
           car.air < 0.016 &&
           car.speed > 6 &&
-          (car.slide || Math.abs(car.slip) > 3.55 || (loose && rnd() < 0.28))
+          (surface ||
+            car.slide ||
+            Math.abs(car.shove) > 4 ||
+            Math.abs(car.slip) > 3.55 ||
+            (loose && rnd() < 0.28))
         ) {
           const velocity = n
             .clone()

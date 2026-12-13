@@ -58,6 +58,7 @@ export function shell() {
         <span class="pill">${icon('garage')} Garage</span>
       </button>
       <div class="racing">
+        <button class="free-drive pill" data-action="free-drive" title="Explore this planet (V)">${icon('wheel')} Free Drive</button>
         <button class="championship pill" data-action="championship" title="Championship (P)" aria-label="Championship">${icon('trophy')}<span class="cup-long">Championship</span><span class="cup-short">Cup</span></button>
         <button id="race" data-action="race" class="primary" title="Join a race (Enter)">
           <span>${icon('flag')}Race!</span>

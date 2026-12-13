@@ -96,12 +96,12 @@ try {
     }))
   console.log('position after controls', await summary(desktop), await summary(mobile))
   if (!process.env.SHORT) {
-    await desktop.waitForFunction(() => document.querySelector('#lap').innerText === '2', null, {
-      timeout: 55000,
-    })
-    console.log('lap 2', await summary(desktop), await summary(mobile))
-    await shot(desktop, 'secondlap')
-    await mobile.waitForSelector('#results .finish-panel', { timeout: 127000 })
+    // An unattended car driving straight can no longer ride the walls to
+    // a lap. Confirm it stays on lap one until the field finishes.
+    await desktop.waitForTimeout(35000)
+    assert.equal((await summary(desktop)).lap, '1')
+    await shot(desktop, 'off-road')
+    await mobile.waitForSelector('#results .finish-panel', { timeout: 185000 })
     await desktop.waitForSelector('#results .finish-panel', { timeout: 45000 })
     await desktop.keyboard.up('ArrowUp')
     for (const page of [mobile, desktop]) {

@@ -3,12 +3,13 @@ import assert from 'node:assert/strict'
 import { Vector3, Mesh } from 'three'
 import { getCircuit } from '../src/shared/circuit.ts'
 import { RADIUS, TRACKS } from '../src/shared/data.ts'
+import { finishBuild } from '../src/client/render/kit.ts'
 import { Landscape } from '../src/client/render/land.ts'
 import { buildScenery } from '../src/client/render/scenery.ts'
 for (let i = 0; i < TRACKS.length; i++) {
   test(TRACKS[i].name + ' keeps scenery clear of the racing line', () => {
     const c = getCircuit(i)
-    const s = buildScenery(new Landscape(c, { value: 0 }))
+    const s = finishBuild(buildScenery(new Landscape(c, { value: 0 })))
     s.animated.forEach((f) => f(1))
     s.root.updateMatrixWorld(true)
     const collisions = new Set<number>()

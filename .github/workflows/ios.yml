@@ -1,0 +1,38 @@
+name: Orbit Rally iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ios/**', 'src/**', 'public/**', 'package*.json', 'index.html', 'vite.config.ts', '.github/workflows/ios.yml']
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: command -v xcodegen || brew install xcodegen
+      - run: ios/prepare.sh
+      - name: Archive for distribution
+        run: |
+          xcodebuild -version
+          xcodebuild -quiet archive -project ios/OrbitRally.xcodeproj -scheme OrbitRally \
+            -destination 'generic/platform=iOS' -configuration Release \
+            -archivePath "$RUNNER_TEMP/OrbitRally.xcarchive" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO
+          ditto -c -k --keepParent "$RUNNER_TEMP/OrbitRally.xcarchive" OrbitRally.zip
+          shasum -a 256 OrbitRally.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OrbitRally-${{ github.run_number }}
+          path: OrbitRally.zip
+          retention-days: 14

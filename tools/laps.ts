@@ -12,7 +12,6 @@ for (const [index, t] of TRACKS.entries()) {
       model: i,
       paint: i,
       bot: true,
-      assist: true,
     })),
   )
   const hits = [0, 0, 0, 0, 0, 0],

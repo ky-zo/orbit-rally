@@ -2,7 +2,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { circleDiff, getCircuit, lateral } from '../src/shared/circuit.ts'
 import { FIXED, LAPS, RADIUS, SLOTS, TRACKS, type Driver } from '../src/shared/data.ts'
-import { advance, formatTime, gridCar, Heat, IDLE, ranking, sanitizeInput } from '../src/shared/race.ts'
+import {
+  RECOVERY_DISTANCE,
+  advance,
+  formatTime,
+  gridCar,
+  Heat,
+  IDLE,
+  ranking,
+  sanitizeInput,
+} from '../src/shared/race.ts'
 
 function contestants() {
   return Array.from({ length: SLOTS }, (_, i): Driver => ({
@@ -12,7 +21,6 @@ function contestants() {
     model: i,
     bot: true,
     name: 'Racer ' + i,
-    assist: true,
   }))
 }
 for (const [index, track] of TRACKS.entries()) {
@@ -81,7 +89,7 @@ for (const [index, track] of TRACKS.entries()) {
       while (!sim.done && sim.tick < 9500) {
         sim.step()
         for (const v of sim.cars) {
-          assert.ok(Number.isFinite(v.s) && Math.abs(v.x) <= circuit.outer(v.s))
+          assert.ok(Number.isFinite(v.s) && Math.abs(v.x) <= circuit.outer(v.s) + RECOVERY_DISTANCE + 2)
           const arm = circuit.forkAt(v.s)
           if (arm) assert.ok(Math.abs(v.x) >= arm.inner)
           height = Math.max(v.air, height)
@@ -123,7 +131,7 @@ test('countdown locks the grid, lap time excludes it and recovery cannot skip a 
   game.inputs[0] = { ...IDLE, reset: true }
   game.step()
   assert.equal(game.cars[0].laps.length, 0)
-  assert.ok(Math.abs(game.cars[0].s - c.length * 0.63) < 0.05)
+  assert.equal(game.cars[0].s, -6)
   assert.ok(game.cars[0].recovery > 1)
 })
 
@@ -162,4 +170,101 @@ test('ignores invalid controls and formats rollover times', () => {
   assert.equal(formatTime(59.9996), '1:00.000')
   assert.equal(formatTime(60.001), '1:00.001')
   assert.equal(formatTime(Infinity), '--:--.---')
+})
+
+test('A side impact carries a rival beyond the road edge and reset returns it to the track', () => {
+  const c = getCircuit(0)
+  const heat = new Heat(
+    c,
+    contestants()
+      .slice(0, 2)
+      .map((d) => ({ ...d, bot: false })),
+  )
+  while (heat.clock < 0) heat.step()
+  const [a, b] = heat.cars
+  Object.assign(a, { s: 0, x: c.gate - 4.4, speed: 28, yaw: 0.65 })
+  Object.assign(b, { s: 0, x: c.gate - 1.3, speed: 22 })
+  heat.step()
+  assert.ok(b.shove > 0)
+  for (let i = 0; i < 15; i++) heat.step()
+  assert.ok(b.x > c.gate)
+  heat.inputs[1] = { ...IDLE, reset: true }
+  heat.step()
+  assert.ok(Math.abs(b.x) < c.gate && b.shove === 0)
+})
+
+function contactHeat() {
+  // Isolate contact from cornering without changing the cached circuit.
+  const straight = Object.assign(Object.create(getCircuit(0)), { curvature: () => 0 })
+  const heat = new Heat(
+    straight,
+    contestants()
+      .slice(0, 2)
+      .map((d) => ({ ...d, model: 0, bot: false })),
+  )
+  while (heat.clock < 0) heat.step()
+  const [a, b] = heat.cars
+  Object.assign(a, { s: 0, x: -1.35 })
+  Object.assign(b, { s: 0, x: 1.35 })
+  return { heat, a, b }
+}
+
+test('Cars under equal side pressure stay together without a delayed rebound', () => {
+  const { heat, a, b } = contactHeat()
+  a.slip = 5
+  b.slip = -5
+  for (let i = 0; i < 30; i++) {
+    heat.step()
+    assert.ok(Math.abs(b.x - a.x - 2.75) < 1e-8)
+    assert.ok(Math.abs(a.x + b.x) < 1e-8)
+  }
+})
+
+test('A sideways push moves both cars together without a steering kick', () => {
+  const { heat, a, b } = contactHeat()
+  a.shove = 7
+  for (let i = 0; i < 15; i++) {
+    heat.step()
+    assert.ok(b.shove > 0 && Math.abs(a.shove - b.shove) < 1e-8)
+    assert.ok(Math.abs(b.x - a.x - 2.75) < 1e-8)
+    assert.equal(a.yaw, 0)
+    assert.equal(b.yaw, 0)
+  }
+  assert.ok(b.x > 2.5)
+})
+
+test('Overlapping doors slide past without catching on the other car', () => {
+  for (const offset of [-1.8, -1.1, -0.5, 0.5, 1.1, 1.8]) {
+    const { heat, a, b } = contactHeat()
+    a.s = offset
+    heat.step()
+    assert.equal(a.s, offset)
+    assert.equal(b.s, 0)
+    assert.ok(Math.abs(b.x - a.x - 2.75) < 1e-8)
+  }
+})
+
+test('A rear bump matches speeds instead of launching the leading car', () => {
+  const { heat, a, b } = contactHeat()
+  Object.assign(a, { s: -5.14, x: 0, speed: 26 })
+  Object.assign(b, { x: 0, speed: 14 })
+  heat.step()
+  assert.ok(a.speed > 14 && a.speed < 26)
+  assert.ok(Math.abs(a.speed - b.speed) < 1e-8)
+  for (let i = 0; i < 15; i++) heat.step()
+  assert.ok(Math.abs(b.s - a.s - 5.134) < 1e-8)
+})
+
+test('A driver leaning into a rival can hold contact under power', () => {
+  const { heat, a, b } = contactHeat()
+  Object.assign(a, { x: -1.46, speed: 20, yaw: 0.14 })
+  Object.assign(b, { x: 1.46, speed: 20 })
+  heat.inputs[0] = heat.inputs[1] = { ...IDLE, gas: 1 }
+  for (let i = 0; i < 36; i++) {
+    const lastX = a.x
+    heat.step()
+    assert.ok(a.x > lastX, 'The pushing driver keeps moving into the turn')
+    assert.ok(b.x - a.x < 3, 'The cars stay within rubbing distance')
+  }
+  assert.ok(b.x > 3 && a.speed > 23 && b.speed > 23)
 })

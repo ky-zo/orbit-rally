@@ -11,6 +11,7 @@ import {
   smooth,
   type Driver,
 } from './data.ts'
+import { driveSurface, leaveRoad, type SurfacePose } from './roam.ts'
 import { circleDiff, type Circuit } from './circuit.ts'
 
 export interface Controls {
@@ -38,6 +39,10 @@ export interface VehicleState {
   yaw: number
   speed: number
   steering: number
+  roam?: SurfacePose
+  checkpoint: number
+  offRoad: number
+  shove: number
   slip: number
   boost: number
   charge: number
@@ -57,6 +62,9 @@ export function gridCar(i: number): VehicleState {
     yaw: 0,
     speed: 0,
     steering: 0,
+    checkpoint: 0,
+    offRoad: 0,
+    shove: 0,
     slip: 0,
     boost: 0,
     charge: 0,
@@ -71,7 +79,13 @@ export function gridCar(i: number): VehicleState {
   }
 }
 export const raceOrder = (a: VehicleState, b: VehicleState) =>
-  a.finished && b.finished ? a.finished - b.finished : a.finished ? -1 : b.finished ? 1 : b.s - a.s
+  a.finished && b.finished
+    ? a.finished - b.finished
+    : a.finished
+      ? -1
+      : b.finished
+        ? 1
+        : b.laps.length - a.laps.length || b.checkpoint - a.checkpoint || b.s - a.s
 export function ranking(cars: VehicleState[]) {
   return cars.map((_, i) => i).sort((a, b) => raceOrder(cars[a], cars[b]))
 }
@@ -103,11 +117,13 @@ function insideLimit(arm: NonNullable<Arm>, margin: number) {
   return arm.inner + margin * smooth(0, 6, arm.distance)
 }
 
-export function roadClamp(c: Circuit, arm: Arm, x: number, side: number) {
-  const margin = wheelMargin(c)
-  if (!arm) return clamp(x, margin - c.gate, c.gate - margin)
-  return side * clamp(side * x, insideLimit(arm, margin), arm.outer - margin)
+// Only the fork median separates lanes. The outer shoulder is open even
+// during contact resolution and client-side prediction.
+export function respectDivider(c: Circuit, arm: Arm, x: number, side: number) {
+  return arm ? side * Math.max(side * x, insideLimit(arm, wheelMargin(c))) : x
 }
+
+export const RECOVERY_DISTANCE = 8
 
 function armHeading(arm: Arm, side: number, metric: number) {
   return arm ? Math.atan2(side * arm.slope, metric) : 0
@@ -120,11 +136,9 @@ function armHeading(arm: Arm, side: number, metric: number) {
  */
 export function advance(v: VehicleState, driver: Driver, input: Controls, c: Circuit, dt: number) {
   const spec = VEHICLES[driver.model]
-  const assist = driver.assist
   const loose = c.index === 2 || c.index === 3
   const surfaceGrip = c.def.grip
   const grip = spec.grip * surfaceGrip
-  const airborne = v.air > 0.015
   const arm = c.forkAt(v.s)
   const margin = wheelMargin(c)
   const limit = (arm?.outer ?? c.gate) - margin
@@ -136,16 +150,32 @@ export function advance(v: VehicleState, driver: Driver, input: Controls, c: Cir
   v.hit = Math.max(0, v.hit - dt)
   v.recovery = Math.max(0, v.recovery - dt)
   v.boost = Math.max(0, v.boost - dt)
-  if (input.reset && !v.recovery) {
-    v.yaw = v.slip = v.air = v.vy = v.charge = v.steering = v.boost = 0
+  const outside = Math.abs(v.x) - (arm?.outer ?? c.gate)
+  v.offRoad = v.roam || outside > 0 ? v.offRoad + dt : 0
+  // Bots return if stranded. Human drivers can explore indefinitely.
+  if (
+    (input.reset && !v.recovery) ||
+    (driver.bot && (v.roam || outside > RECOVERY_DISTANCE || v.offRoad > 2.4))
+  ) {
+    const target = v.laps.length * c.length + c.checkpoints[v.checkpoint]
+    if (v.roam || v.s >= target || v.s < target - c.length * 0.25) {
+      v.s = v.laps.length * c.length + (v.checkpoint <= 1 ? -6 : c.checkpoints[v.checkpoint - 1])
+      v.x = (Math.sign(v.x) || 1) * (c.forkAt(v.s)?.center ?? 0)
+    } else v.x = arm ? (Math.sign(v.x) || 1) * arm.center : v.x * 0.12
+    v.roam = undefined
+    v.offRoad = 0
+    v.yaw = v.shove = v.slip = v.air = v.vy = v.charge = v.steering = v.boost = 0
     v.speed = 2
-    v.x = arm ? (Math.sign(v.x) || 1) * arm.center : v.x * 0.12
     v.recovery = 1.65
     v.slide = false
+    return
   }
+  const airborne = v.air > 0.015
+  const rough = !airborne && v.offRoad > 0
+  if (rough) v.boost = v.charge = 0
 
-  if (!airborne && c.onBoost(v.s, v.x) && v.speed > 0) v.boost = 1.26
-  const sliding = input.drift && v.speed > 10 && !airborne && Math.abs(input.steer) > 0.22
+  if (!v.roam && !airborne && c.onBoost(v.s, v.x) && v.speed > 0) v.boost = 1.26
+  const sliding = !rough && input.drift && v.speed > 10 && !airborne && Math.abs(input.steer) > 0.22
   if (sliding) {
     v.charge = clamp(v.charge + dt * (0.52 + 0.031 * speed) * Math.abs(input.steer), 0, 1.62)
   } else if (v.slide) {
@@ -163,10 +193,12 @@ export function advance(v: VehicleState, driver: Driver, input: Controls, c: Cir
     if (sliding) acceleration -= 5
     else if (input.drift) acceleration -= clamp(v.speed * 4, -15, 15)
     acceleration -= v.speed * (0.046 + 0.08 * Math.abs(v.steering))
+    if (v.roam) acceleration -= v.speed * (dirtBonus ? 0.53 : 0.72)
+    else if (rough) acceleration -= smooth(0, 1.8, outside) * v.speed * (dirtBonus ? 0.92 : 1.24)
     const dirt = loose ? 1.13 : 0.85
     let clearance = limit - Math.abs(v.x)
     if (arm) clearance = Math.min(clearance, Math.abs(v.x) - insideLimit(arm, margin))
-    acceleration -= smooth(dirt, 0, clearance) * v.speed * (dirtBonus ? 0.23 : 0.73)
+    if (!v.roam) acceleration -= smooth(dirt, 0, clearance) * v.speed * (dirtBonus ? 0.23 : 0.73)
   } else acceleration *= 0.23
   if (v.boost > 0 && !input.brake) acceleration += 18.5
   v.speed = clamp(
@@ -182,30 +214,27 @@ export function advance(v: VehicleState, driver: Driver, input: Controls, c: Cir
   const lateralDamping = sliding ? 4.72 : 10.84
   const slipTarget = (-yawRate * v.speed * (sliding ? 0.218 : 0.064)) / grip
   v.slip = mix(v.slip, slipTarget, 1 - Math.exp(-dt * lateralDamping * grip))
-  const dx = v.speed * Math.sin(v.yaw) + v.slip * Math.cos(v.yaw)
+  if (v.roam) return driveSurface(c, v, yawRate, dt)
+  // Collision momentum outlasts tire slip. Let a displaced car steer back in.
+  v.shove *= Math.exp(-(2.05 - 1.25 * smooth(4, 10, Math.abs(v.shove))) * dt)
+  const dx = v.shove + v.speed * Math.sin(v.yaw) + v.slip * Math.cos(v.yaw)
   const groundSpeed = v.speed * Math.cos(v.yaw) - v.slip * Math.sin(v.yaw)
   const a = v.x / RADIUS
   const metric = clamp(Math.cos(a) - RADIUS * k * Math.sin(a), 0.58, 1.55)
   const ds = groundSpeed / metric
   const transport = (k * Math.cos(a) + Math.sin(a) / RADIUS) * ds
-  const stabilizer = assist ? 2.46 : 0.78
-  const guide = assist ? 0.39 : 0.05
-  const straighten = stabilizer * smooth(0, 8, speed) * (sliding ? 0.404 : 1)
   const old = v.s
-  v.s = Math.max(-40, v.s + ds * dt)
+  v.s += ds * dt
   const next = c.forkAt(v.s)
   const x = v.x + dx * dt
   // A last-moment steering tap can initially produce a few centimetres of
   // counter-slip. At the tip of the island, follow the driver's input.
   const choosing = next && !arm && Math.abs(x) < 0.28 && Math.abs(input.steer) > 0.25
   const branch = choosing ? Math.sign(input.steer) : Math.sign(arm ? v.x : x) || Math.sign(input.steer) || 1
-  const heading = armHeading(arm, branch, metric)
   const nextHeading = armHeading(next, branch, metric)
-  // Stabilize against the tangent of this branch while it opens and rejoins.
-  const yawRateLocal = yawRate - transport * (1 - guide) - (v.yaw - heading) * straighten
-  const follow = (nextHeading - heading) * (assist ? 0.82 : 0.18)
-  v.yaw = clamp(v.yaw + yawRateLocal * dt + follow, -1.49, 1.49)
-  v.x = roadClamp(c, next, x, branch)
+  v.yaw += (yawRate - transport) * dt
+  if (driver.bot) v.yaw = clamp(v.yaw, -1.49, 1.49)
+  v.x = driver.bot ? respectDivider(c, next, x, branch) : x
   if (v.x !== x) {
     const side = Math.sign(x - v.x)
     const impact = Math.max(0, side * (dx - branch * (next?.slope ?? 0) * ds))
@@ -216,18 +245,21 @@ export function advance(v: VehicleState, driver: Driver, input: Controls, c: Cir
         v.boost = 0
         v.hit = 0.38
       }
+      v.shove = 0
       v.slip = -side * Math.min(5, impact * 0.61)
       if ((v.yaw - nextHeading) * side * gear > 0)
         v.yaw = nextHeading - side * gear * Math.min(0.147, impact * 0.019)
     }
   }
 
+  if (!driver.bot && (Math.abs(v.x) > (next?.outer ?? c.gate) + 1.6 || (next && Math.abs(v.x) < next.inner)))
+    leaveRoad(c, v)
   if (airborne || v.vy > 0) {
     const altitude = c.height(old, v.x - dx * dt) + v.air
     v.vy -= dt * (c.index === 4 ? 13 : 27)
     v.air = Math.max(0, altitude + dt * v.vy - c.height(v.s, v.x))
     if (!v.air) v.vy = 0
-  } else if (v.speed > 11 && c.jumps.length) {
+  } else if (Math.abs(v.x) <= (next?.outer ?? c.gate) && v.speed > 11 && c.jumps.length) {
     for (const ramp of c.jumps) {
       const d = circleDiff(v.s - ramp, c.length)
       if (d >= 0 && d < v.s - old) {
@@ -239,60 +271,112 @@ export function advance(v: VehicleState, driver: Driver, input: Controls, c: Cir
   }
 }
 
-/** A pair of overlapping tire-width discs gives each vehicle a rounded nose and tail. */
-function contacts(c: Circuit, cars: VehicleState[]) {
+// Only carry actual sideways travel into the next tick as a shove. Absorb
+// opposing pressure at the tires so it can't spring back when contact ends.
+function press(v: VehicleState, dx: number, dz: number) {
+  const sin = Math.sin(v.yaw),
+    cos = Math.cos(v.yaw)
+  // Cancel an earlier push first, before changing tire slip.
+  if (v.shove * dx < 0) {
+    const cancelled = Math.sign(dx) * Math.min(Math.abs(dx), Math.abs(v.shove))
+    v.shove += cancelled
+    dx -= cancelled
+  }
+  const vx = v.speed * sin + v.slip * cos + v.shove
+  const absorbed = dx * vx < 0 ? Math.sign(dx) * Math.min(Math.abs(dx), Math.abs(vx)) : 0
+  v.shove += dx - absorbed
+  v.speed += dz * cos + absorbed * sin
+  v.slip += absorbed * cos - dz * sin
+}
+
+const halfLength = 1.192
+const carWidth = 2.75
+
+/** Rounded ends and continuous sides let doors slide past each other. */
+function contacts(c: Circuit, cars: VehicleState[], drivers: Driver[]) {
   for (let i = 0; i < cars.length; i++) {
     const a = cars[i]
-    if (a.finished || a.recovery > 0.39) continue
+    if (a.roam || a.finished || a.recovery > 0.39) continue
     for (let j = i + 1; j < cars.length; j++) {
       const b = cars[j]
-      if (b.finished || b.recovery > 0.39 || Math.abs(a.air - b.air) > 1.77) continue
+      if (b.roam || b.finished || b.recovery > 0.39 || Math.abs(a.air - b.air) > 1.77) continue
       let ds = circleDiff(a.s - b.s, c.length)
-      if (Math.abs(ds) > 8 || Math.abs(a.x - b.x) > 5.2) continue
+      const lateral = a.x - b.x
+      if (Math.abs(ds) > 9.1 || Math.abs(lateral) > 5.2) continue
       if (a.x * b.x < 0 && c.forkAt(a.s) && c.forkAt(b.s)) continue
       const scale = clamp(1 - c.curvature(a.s) * (a.x + b.x) * 0.5, 0.57, 1.51)
       ds *= scale
+      const ax = Math.sin(a.yaw),
+        az = Math.cos(a.yaw)
+      const bx = Math.sin(b.yaw),
+        bz = Math.cos(b.yaw)
+      // Closest points on two capsule spines. Project each end onto the
+      // other spine so a faster car never snags on the middle of a door.
       let x = 0,
         z = 0,
-        dist = 2.75
-      for (let m = -1; m <= 1; m += 2)
-        for (let n = -1; n <= 1; n += 2) {
-          const dx = a.x - b.x + 1.192 * (m * Math.sin(a.yaw) - n * Math.sin(b.yaw))
-          const dz = ds + 1.192 * (m * Math.cos(a.yaw) - n * Math.cos(b.yaw))
-          const l = Math.hypot(dx, dz)
-          if (l < dist) {
-            x = dx
-            z = dz
-            dist = l
-          }
+        best = carWidth * carWidth
+      for (let end = -halfLength; end <= halfLength; end += 2 * halfLength) {
+        const apx = lateral + end * ax,
+          apz = ds + end * az
+        const alongB = clamp(apx * bx + apz * bz, -halfLength, halfLength)
+        const bpx = lateral - end * bx,
+          bpz = ds - end * bz
+        const alongA = clamp(-bpx * ax - bpz * az, -halfLength, halfLength)
+        const dx = apx - alongB * bx,
+          dz = apz - alongB * bz
+        const ex = bpx + alongA * ax,
+          ez = bpz + alongA * az
+        if (dx * dx + dz * dz < best) {
+          x = dx
+          z = dz
+          best = x * x + z * z
         }
-      if (dist >= 2.75) continue
+        if (ex * ex + ez * ez < best) {
+          x = ex
+          z = ez
+          best = x * x + z * z
+        }
+      }
+      if (best >= carWidth * carWidth) continue
+      const dist = Math.sqrt(best)
       if (dist < 0.001) {
-        x = 1
+        x = Math.sign(lateral) || 1
         z = 0
       } else {
         x /= dist
         z /= dist
       }
-      const push = (2.75 - dist) * 0.5 + 0.003
-      a.s += (z * push) / scale
-      b.s -= (z * push) / scale
-      a.x = roadClamp(c, c.forkAt(a.s), a.x + x * push, Math.sign(a.x) || 1)
-      b.x = roadClamp(c, c.forkAt(b.s), b.x - x * push, Math.sign(b.x) || -1)
-      const impact = -(
-        (a.speed * Math.sin(a.yaw) + a.slip - b.speed * Math.sin(b.yaw) - b.slip) * x +
-        (a.speed * Math.cos(a.yaw) - b.speed * Math.cos(b.yaw)) * z
-      )
-      if (impact > 0) {
-        const impulse = Math.min(13, impact * 0.546)
-        a.speed += impulse * z
-        b.speed -= impulse * z
-        a.slip += impulse * x
-        b.slip -= impulse * x
-        if (impact > 5.2) {
-          a.hit = Math.max(a.hit, 0.183)
-          b.hit = Math.max(b.hit, 0.183)
-        }
+
+      const vxA = a.speed * ax + a.slip * az + a.shove
+      const vxB = b.speed * bx + b.slip * bz + b.shove
+      const vzA = a.speed * az - a.slip * ax
+      const vzB = b.speed * bz - b.slip * bx
+      const closing = (vxB - vxA) * x + (vzB - vzA) * z
+      // The car leaning in keeps most of its line. Rear impacts and equal
+      // pressure are shared evenly. Never add a separation speed or gap.
+      const intoA = Math.max(0, -vxA * x)
+      const intoB = Math.max(0, vxB * x)
+      const share = 0.5 - (0.46 * x * x * (intoA - intoB)) / (intoA + intoB + 1)
+      const overlap = carWidth - dist
+      const moveA = overlap * share,
+        moveB = overlap - moveA
+      a.s += (z * moveA) / scale
+      b.s -= (z * moveB) / scale
+      a.x = drivers[i].bot
+        ? respectDivider(c, c.forkAt(a.s), a.x + x * moveA, Math.sign(a.x) || 1)
+        : a.x + x * moveA
+      b.x = drivers[j].bot
+        ? respectDivider(c, c.forkAt(b.s), b.x - x * moveB, Math.sign(b.x) || -1)
+        : b.x - x * moveB
+      if (closing <= 0) continue
+      // Inelastic contact: match normal speeds, preserve tangential motion.
+      const slowA = closing * share,
+        slowB = closing - slowA
+      press(a, x * slowA, z * slowA)
+      press(b, -x * slowB, -z * slowB)
+      if (closing > 5.2) {
+        a.hit = Math.max(a.hit, 0.183)
+        b.hit = Math.max(b.hit, 0.183)
       }
     }
   }
@@ -305,7 +389,7 @@ export const DIFFICULTIES = ['Rookie', 'Sport', 'Pro', 'Legend'] as const
 const tactics = [
   { pace: 19, spread: 10.9, caution: 0.355, precision: 0 },
   { pace: 25, spread: 6.2, caution: 0.244, precision: 0.46 },
-  { pace: 29, spread: 6.6, caution: 0.113, precision: 0.82 },
+  { pace: 27.5, spread: 4.5, caution: 0.19, precision: 0.82 },
   { pace: Infinity, spread: 0, caution: 0, precision: 1 },
 ] as const
 
@@ -332,7 +416,7 @@ function plansFor(c: Circuit) {
       ramp,
       severity,
       lane: Math.sign(exit) * (lowGravity ? 3.25 : 4.25),
-      speed: lowGravity ? 48 - severity * 19 : 54 - severity * 22,
+      speed: lowGravity ? 30 - severity * 12 : 34 - severity * 13,
     }
   })
   flightPlans.set(c, jumps)
@@ -364,14 +448,20 @@ export function cpuPilot(
     speed *= 1 - smooth(0.018, 0.106, sharp) * plan.caution
     if (v.boost > 0) speed += 9.5
   }
+  // Brake for turns that would require more steering lock than the car has.
+  for (let step = 1; step <= 5; step++) {
+    const d = step * lead * 0.7
+    const bend = Math.abs(c.curvature(v.s + d))
+    speed = Math.min(speed, (0.69 * spec.turn) / Math.max(0.01, bend) + d * 0.42)
+  }
   if (c.onBoost(v.s + lead, 0)) target *= 0.75
   let jumping = false
-  if (difficulty > 0 && c.jumps.length) {
+  if (c.jumps.length) {
     for (const jump of plansFor(c)) {
       const d = circleDiff(jump.ramp - v.s, c.length)
       if (d < -48 || d > 32) continue
       jumping = d > 0 && d < lead + 5
-      target = mix(target, jump.lane, jump.severity * smooth(26, 5, d) * smooth(-18, -6, d))
+      target = mix(target, jump.lane * 0.55, jump.severity * smooth(26, 5, d) * smooth(-18, -6, d))
       if (d > 0 || v.air > 0.015) {
         const approach = jump.speed + (spec.turn - 2.35) * 4 + Math.max(d, 0) * 0.5
         speed = Math.min(speed, approach)
@@ -404,7 +494,8 @@ export function cpuPilot(
     right = hi - 0.55
   for (let j = 0; j < cars.length; j++) {
     const other = cars[j]
-    if (i === j || other.finished || other.recovery > 0.39 || Math.abs(v.air - other.air) > 1.77) continue
+    if (i === j || other.roam || other.finished || other.recovery > 0.39 || Math.abs(v.air - other.air) > 1.77)
+      continue
     if (arm && other.x * branch < 0 && c.forkAt(other.s)) continue
     const gap = circleDiff(other.s - v.s, c.length)
     const closing = v.speed - other.speed
@@ -428,14 +519,24 @@ export function cpuPilot(
     armHeading(arm, branch, metric) + clamp((target - v.x) * 0.123 - v.slip * 0.023, -0.487, 0.487)
   const headingError = desired - v.yaw
   const rate = spec.turn * (1 - 0.22 * smooth(12, 33, v.speed))
-  const feed = (near * 0.79 + curve * 0.21) * v.speed * 0.65
-  let steer = clamp((headingError * 6.7 + feed) / rate, -1, 1)
+  const feed = ((near * 0.79 + curve * 0.21) * v.speed) / metric
+  let steer = clamp((headingError * 8.5 + feed) / rate, -1, 1)
 
   // Commit only to a sustained bend. Release once the charge clears the
   // boost threshold, or earlier if the turn reverses.
   let drift = false
-  if (difficulty >= 2 && !approach && !jumping && v.speed > 20 && v.boost < 0.01 && v.air < 0.015 && !v.hit) {
-    const threshold = difficulty === 3 ? (c.index === 4 ? 0.031 : 0.042) - 0.004 * skill : 0.089 - 0.026 * skill
+  if (
+    difficulty >= 2 &&
+    Math.abs(v.x) < edge - 0.7 &&
+    !approach &&
+    !jumping &&
+    v.speed > 20 &&
+    v.boost < 0.01 &&
+    v.air < 0.015 &&
+    !v.hit
+  ) {
+    const threshold =
+      difficulty === 3 ? (c.jumps.length ? 0.058 : 0.042) - 0.004 * skill : 0.089 - 0.026 * skill
     drift = v.slide
       ? v.charge < 0.635 && Math.sign(v.steering) * near > 0.002
       : Math.abs(arc) > threshold &&
@@ -443,11 +544,11 @@ export function cpuPilot(
         near * c.curvature(v.s + lead + 5) > 0 &&
         v.steering * near > 0 &&
         Math.sign(near) * v.x < 2.85
-    if (drift) steer = Math.sign(near)
+    if (drift) steer = clamp(steer * 1.1, -1, 1)
   }
   return {
     gas: v.speed < speed + 0.35 ? 1 : 0,
-    brake: v.speed > speed + 2.12 ? 0.53 : 0,
+    brake: v.speed > speed + 1.6 ? 0.78 : 0,
     steer,
     drift,
     reset: false,
@@ -467,8 +568,10 @@ export class Heat {
     public drivers: Driver[],
     seed = 0,
     public difficulty: number = 2,
+    public freeDrive = false,
   ) {
     if (!Number.isInteger(difficulty) || !DIFFICULTIES[difficulty]) this.difficulty = 2
+    if (freeDrive) this.finishBy = Infinity
     this.cars = drivers.map((_, i) => gridCar(i))
     this.inputs = drivers.map(() => IDLE)
     // Distribute pace across the actual bots, even when humans occupy the front row.
@@ -488,13 +591,13 @@ export class Heat {
     })
   }
   get clock() {
-    return this.tick * FIXED - START_TIME
+    return this.tick * FIXED - (this.freeDrive ? 0 : START_TIME)
   }
   step() {
     if (this.done) return
     this.tick++
     if (this.clock <= 0) return
-    const last = this.cars.map((x) => x.s)
+    const last = this.cars.map((x) => (x.roam ? NaN : x.s))
     for (let i = 0; i < this.cars.length; i++) {
       const driver = this.drivers[i],
         v = this.cars[i]
@@ -504,16 +607,39 @@ export class Heat {
         : this.inputs[i]
       advance(v, driver, controls, this.c, FIXED)
     }
-    contacts(this.c, this.cars)
+    contacts(this.c, this.cars, this.drivers)
     for (let i = 0; i < this.cars.length; i++) {
       const v = this.cars[i]
       if (v.finished) continue
-      const lapEnd = (v.laps.length + 1) * this.c.length
-      if (v.s >= lapEnd) {
-        const cross = this.clock - FIXED * clamp((v.s - lapEnd) / Math.max(0.001, v.s - last[i]), 0, 1)
+      // Only a continuous forward crossing through the expected gate earns
+      // credit. A reattachment to a different road cannot trigger a gate.
+      const gates = this.c.checkpoints
+      const target = v.laps.length * this.c.length + gates[v.checkpoint]
+      const distance = circleDiff(target - last[i], this.c.length)
+      const step = v.s - last[i]
+      if (v.roam || !(distance > 0 && distance <= step && step <= 3)) continue
+      const arm = this.c.forkAt(target)
+      if (Math.abs(v.x) > (arm?.outer ?? this.c.gate) || (arm && Math.abs(v.x) < arm.inner)) {
+        if (this.drivers[i].bot) {
+          v.s = target - 2
+          v.x = arm ? Math.sign(v.x) * arm.center : 0
+          v.speed = 3
+          v.shove = v.yaw = v.slip = 0
+          v.recovery = 1.65
+        }
+        continue
+      }
+      const cross = this.clock - FIXED * (1 - distance / step)
+      // Rebase after a missed gate followed by another circuit.
+      v.s = target + (step - distance)
+      if (v.checkpoint === 0 && this.freeDrive) v.time = cross
+      if (v.checkpoint < gates.length - 1) {
+        v.checkpoint++
+      } else {
+        v.checkpoint = 1
         v.laps.push(cross - v.time)
         v.time = cross
-        if (v.laps.length === LAPS) {
+        if (!this.freeDrive && v.laps.length === LAPS) {
           v.finished = cross
           v.speed = v.boost = v.charge = 0
           if (!this.firstFinish) {

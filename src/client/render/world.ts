@@ -4,6 +4,7 @@ import {
   Group,
   HemisphereLight,
   Matrix4,
+  MeshBasicMaterial,
   PCFShadowMap,
   PerspectiveCamera,
   Quaternion,
@@ -11,10 +12,10 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three'
-import { RADIUS, clamp, mix, smooth, type Driver, type Profile } from '../../shared/data.ts'
+import { RADIUS, SERIES_SIZE, clamp, mix, smooth, type Driver, type Profile } from '../../shared/data.ts'
 import { getCircuit, lateral, type Circuit } from '../../shared/circuit.ts'
 import { gridCar, type VehicleState } from '../../shared/race.ts'
-import { disposeObject, V } from './kit.ts'
+import { Batch, disposeObject, finishBuild, V } from './kit.ts'
 import { buildFord } from './ford.ts'
 import { buildRoad, Landscape } from './land.ts'
 import { buildScenery } from './scenery.ts'
@@ -68,27 +69,69 @@ export function trackLighting({ hemi, sun, rim }: ReturnType<typeof lightScene>,
 export function distanceFor(ratio: number) {
   return RADIUS / Math.sin(Math.atan(ratio * Math.tan((lens * Math.PI) / 360)))
 }
+function* buildPlanet(index: number) {
+  const land = new Landscape(getCircuit(index), { value: 0 })
+  const ground = yield* land.build()
+  yield
+  const road = buildRoad(land.c, land.time)
+  yield
+  const stage = yield* buildScenery(land)
+  return { land, ground, road, stage }
+}
+
 export class World {
   readonly group = new Group()
   readonly c: Circuit
   readonly stage: Stage
-  readonly clock = { value: 0 }
+  readonly clock: { value: number }
   readonly cutaway = new Cutaway()
   readonly fx: RaceEffects
   readonly trails: Trails
+  readonly gates: Group[] = []
   karts: Kart[] = []
-  constructor(public index: number) {
-    this.c = getCircuit(index)
-    const land = new Landscape(this.c, this.clock)
-    const ground = land.build(),
-      road = buildRoad(this.c, this.clock)
+  constructor(
+    public index: number,
+    { land, ground, road, stage } = finishBuild(buildPlanet(index)),
+  ) {
+    this.c = land.c
+    this.clock = land.time
     this.group.add(ground, road)
     if (index === 3) this.group.add(buildFord(land))
-    this.stage = buildScenery(land)
+    this.stage = stage
     this.group.add(this.stage.root)
     this.cutaway.attach(road, this.stage.root)
     this.fx = new RaceEffects(this.group)
     this.trails = new Trails(this.group)
+  }
+  // Only the next gate is lit. Two short posts and paired arrows leave the
+  // racing line clear and show which way to cross.
+  markGate(index: number) {
+    for (const gate of this.gates) if (gate) gate.visible = false
+    if (index <= 0 || index >= this.c.checkpoints.length - 1) return
+    if (!this.gates[index]) {
+      const at = this.c.checkpoints[index]
+      const f = this.c.frame(at)
+      const batch = new Batch()
+      const arm = this.c.forkAt(at)
+      for (const sign of [-1, 1]) {
+        const x = sign * (arm?.outer ?? this.c.gate)
+        batch.at(this.c.position(at, x), lateral(f, x), f.ahead)
+        batch.cylinder('#10264e', [0, 1.4, 0], 0.16, 0.23, 2.8)
+        batch.cylinder('#ffdf22', [0, 2.15, 0], 0.18, 0.2, 1.8)
+        batch.ball('#fffbd4', [0, 3.12, 0], [0.29, 0.29, 0.29])
+        for (let i = 0; i < 2; i++) {
+          const offset = sign * ((arm?.inner ?? 0) + ((i + 0.5) * (arm?.width ?? this.c.gate)) / 2)
+          const n = lateral(f, offset)
+          batch.at(this.c.position(at, offset, 0.12), n, f.ahead)
+          for (const side of [-1, 1])
+            batch.box('#ffdc19', [side * 0.43, 0, 0], [1.24, 0.08, 0.38], [0, -side * 0.72, 0])
+        }
+      }
+      const gate = (this.gates[index] = new Group())
+      gate.add(batch.mesh(new MeshBasicMaterial({ vertexColors: true }), false))
+      this.group.add(gate)
+    }
+    this.gates[index].visible = true
   }
   grid(profiles: Profile[]) {
     for (const [i, p] of profiles.entries()) {
@@ -167,6 +210,10 @@ export class View {
   private sizeDirty = false
   private target = new Vector3()
   private activeProfile: Profile
+  // Only retain the other series' opening planet. Its group stays off scene.
+  private alternate?: World
+  private preparing?: ReturnType<typeof buildPlanet>
+  private pending?: { index: number; direction: number }
   constructor(
     public canvas: HTMLCanvasElement,
     index: number,
@@ -232,12 +279,56 @@ export class View {
     this.maxDPR = 2.5
     this.resize()
   }
-  change(index: number, profile: Profile, direction = 1) {
+  private get otherOpening() {
+    return this.world.index < SERIES_SIZE ? SERIES_SIZE : 0
+  }
+  prepareSeries() {
+    if (this.alternate) return
+    const index = this.otherOpening
+    const steps = (this.preparing ??= buildPlanet(index))
+    const until = performance.now() + (this.pending ? 10 : 4)
+    do {
+      const step = steps.next()
+      if (step.done) {
+        this.preparing = undefined
+        this.alternate = new World(index, step.value)
+        if (this.pending) this.change(index, this.activeProfile, this.pending.direction)
+        else this.alternate.preview(this.activeProfile)
+        return
+      }
+    } while (performance.now() < until)
+  }
+  releasePreview() {
+    this.alternate?.dispose()
+    this.alternate = undefined
+    this.preparing = undefined
+  }
+  change(index: number, profile: Profile, direction = 1, menu = false) {
     this.activeProfile = profile
+    // An early click updates the menu immediately. Only swap the planet once
+    // it's complete, and let a newer selection supersede the pending switch.
+    this.pending = undefined
+    if (menu && index === this.otherOpening && !this.alternate) {
+      this.pending = { index, direction }
+      return
+    }
     if (index !== this.world.index) {
-      this.world.dispose()
+      const previous = this.world
+      if (index < SERIES_SIZE !== previous.index < SERIES_SIZE) {
+        const ready = this.alternate?.index === index ? this.alternate : undefined
+        const partial = index === this.otherOpening && this.preparing ? finishBuild(this.preparing) : undefined
+        if (ready) this.alternate = undefined
+        this.releasePreview()
+        if (previous.index === 0 || previous.index === SERIES_SIZE) {
+          previous.group.removeFromParent()
+          this.alternate = previous
+        } else previous.dispose()
+        this.world = ready ?? new World(index, partial)
+      } else {
+        previous.dispose()
+        this.world = new World(index)
+      }
       trackLighting(this.lights, index)
-      this.world = new World(index)
       this.scene.add(this.world.group)
       this.sky.paint(this.renderer, this.scene, index)
       this.spin = direction * 0.68
@@ -251,10 +342,12 @@ export class View {
     this.sinceMove = 0
   }
   lobby() {
+    if (this.pending) this.change(this.pending.index, this.activeProfile)
+    else this.world.preview(this.activeProfile)
     this.angleX = this.angleY = this.spin = 0
-    this.world.preview(this.activeProfile)
   }
   grid(roster: Driver[]) {
+    this.releasePreview()
     this.steady.reset()
     this.pullback = 0
     this.world.grid(roster)
@@ -299,8 +392,14 @@ export class View {
     const speed = clamp(Math.abs(v.speed) / 33, 0, 1)
     const mode = this.prefs.camera
     const intro = smooth(-3.45, -1.12, clock)
-    const anchored = this.steady.step(c, v.s, dt)
-    if (mode === 'chase') {
+    const surface = v.roam ? new Vector3().fromArray(v.roam.normal) : undefined
+    const anchored = this.steady.step(c, v.s, dt, surface)
+    if (mode === 'chase' && surface && v.roam) {
+      heading.fromArray(v.roam.forward)
+      offset.crossVectors(heading, surface).normalize()
+      viewBasis.makeBasis(offset, heading, surface)
+      face.setFromRotationMatrix(viewBasis).invert()
+    } else if (mode === 'chase') {
       const focus = lateral(c.frame(v.s + 10.63), v.x * 0.44)
       heading
         .copy(c.frame(v.s - 6).ahead)
@@ -326,6 +425,12 @@ export class View {
   }
   // Project the nose as well as the center. The steady camera allows cars to
   // face any way on screen, so a chevron makes steering unambiguous.
+  gateBearing(slot: number, at: number) {
+    const { group, karts, c } = this.world
+    const normal = karts[slot].root.position.clone().normalize()
+    const towards = c.frame(at).n.projectOnPlane(normal).applyQuaternion(group.quaternion)
+    return Math.atan2(towards.x, towards.y)
+  }
   driverArrow(slot: number) {
     const kart = this.world.karts[slot]
     const h = kart.model.position.y + 1.18
@@ -360,20 +465,25 @@ export class View {
       world.karts.forEach((k, i) => {
         const car = race.cars[i]
         k.root.visible = !car.finished || race.slot === i
-        if (k.root.visible) k.place(world.c, car, dt, world.fx, 1.036)
+        if (k.root.visible) k.place(world.c, car, dt, world.fx, 1.036, world.stage.land)
       })
       const me = race.cars[race.slot]
+      world.markGate(me.checkpoint)
       const point = world.karts[race.slot].root.localToWorld(this.target.set(0, 1.12 + me.air, 0))
       camera.updateMatrixWorld()
       world.cutaway.aim(
         world.c,
         me.s,
         point.applyMatrix4(camera.matrixWorldInverse),
-        world.c.height(me.s, me.x),
+        world.karts[race.slot].root.position.length() - RADIUS,
+        !!me.roam || me.offRoad > 0,
       )
       world.trails.update(world.c, race.cars, dt)
       world.fx.update(dt, this.canvas.height)
-    } else this.menuPose(dt)
+    } else {
+      world.markGate(-1)
+      this.menuPose(dt)
+    }
     this.skyProps.update(camera, this.prefs.motion ? t : 0, world.index, !race)
     renderer.render(scene, camera)
     if (elapsed < 0.14 && this.prefs.quality === 'auto' && document.visibilityState === 'visible') {

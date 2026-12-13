@@ -245,6 +245,14 @@ export function paintMaterial(gloss = false) {
   })
 }
 
+// Races and flyovers need the same geometry immediately, even if a menu
+// preview has only been partially built.
+export function finishBuild<T>(steps: Generator<void, T>): T {
+  let step = steps.next()
+  while (!step.done) step = steps.next()
+  return step.value
+}
+
 export function disposeObject(obj: Object3D) {
   const materials = new Set<Material>()
   obj.traverse((o) => {

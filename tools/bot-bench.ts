@@ -20,7 +20,6 @@ for (const [track, def] of TRACKS.entries()) {
         model: (i + seed) % VEHICLES.length,
         paint: i,
         bot: true,
-        assist: true,
       }))
       const h = new Heat(getCircuit(track), drivers, seed, level)
       const drifting = drivers.map(() => false)

@@ -1,3 +1,4 @@
+import { ios } from '../platform.ts'
 import { DIFFICULTIES, formatTime } from '../../shared/race.ts'
 import { SERIES_SIZE, TRACKS, VEHICLES, mod } from '../../shared/data.ts'
 import type { TimeBoard } from '../../shared/records.ts'
@@ -14,11 +15,11 @@ const descriptions = [
   'Fast rivals that chase the apex and use drift boosts.',
   'Expert rivals attack every corner. Make each drift count.',
 ]
-function route(round: number, first: number) {
-  return `<div class="cup-route">${TRACKS.slice(first, first + SERIES_SIZE)
+function route(round: number, tracks: number[]) {
+  return `<div class="cup-route">${tracks
     .map(
-      (t, i) => `<div class="${i < round ? 'cleared' : i === round ? 'current' : ''}" title="${t.name}">
-  <img src="${trackPic(i + first)}" alt="${t.name}"><span>${i < round ? icon('check') : i + 1}</span></div>`,
+      (t, i) => `<div class="${i < round ? 'cleared' : i === round ? 'current' : ''}" title="${TRACKS[t].name}">
+  <img src="${trackPic(t)}" alt="${TRACKS[t].name}"><span>${i < round ? icon('check') : i + 1}</span></div>`,
     )
     .join('')}</div>`
 }
@@ -46,7 +47,7 @@ export function selectDifficulty(level: number) {
     el.setAttribute('aria-pressed', String(i === level))
   write('level-tip', descriptions[level])
 }
-export function cupPanel(p: Preferences, restart = false) {
+export function cupPanel(p: Preferences, tracks: number[], restart = false) {
   const cup = p.cup
   const first = p.track >= SERIES_SIZE ? SERIES_SIZE : 0
   const series = first ? 'Grand Prix' : 'Originals'
@@ -54,7 +55,7 @@ export function cupPanel(p: Preferences, restart = false) {
   const rounds = cup?.rounds.length ?? 0
   if (cup && !restart && rounds > 0 && rounds < SERIES_SIZE) {
     target.innerHTML = `<div class="cup-meta">${icon('trophy')} ${DIFFICULTIES[cup.level]} · Round ${rounds + 1} of ${SERIES_SIZE}</div>
-      ${route(rounds, cup.first)}<h3 class="title">Up next · ${TRACKS[cup.first + rounds].name}</h3>
+      ${route(rounds, cup.tracks)}<h3 class="title">Up next · ${TRACKS[cup.tracks[rounds]].name}</h3>
       ${standingsList(cup)}
       <button class="primary action" data-action="cup-continue"><span>${icon('flag')} Continue</span></button>
       <button data-action="cup-new" class="text-button">Start a new championship</button>`
@@ -62,7 +63,12 @@ export function cupPanel(p: Preferences, restart = false) {
   }
   target.innerHTML = `
     <div class="cup-meta">${icon('trophy')} ${series} · 5 rounds · 3 laps each</div>
-    ${route(0, first)}
+    <div class="cup-picks">${tracks
+      .map(
+        (track, i) => `<label>Round ${i + 1}
+      <select>${TRACKS.map((t, j) => `<option value="${j}" ${j === track ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>`,
+      )
+      .join('')}</div>
     <div class="cup-driver">
       <img src="${carPic(p.driver.model, p.driver.paint)}" alt="${VEHICLES[p.driver.model].name}">
       <label for="cup-nickname">Nickname<input id="cup-nickname" maxlength="14" autocomplete="nickname" placeholder="Racer"></label>
@@ -76,6 +82,11 @@ export function cupPanel(p: Preferences, restart = false) {
     ${restart ? '<p class="warning">Starting a new cup replaces your saved standings.</p>' : ''}
     <button class="primary action" data-action="cup-start"><span>${icon('flag')} ${restart ? 'Replace cup' : 'Start cup'}</span></button>
     ${restart ? '<button class="text-button" data-action="championship">Back to standings</button>' : ''}`
+  target.querySelectorAll<HTMLSelectElement>('.cup-picks select').forEach((el, i) => {
+    el.onchange = () => {
+      tracks[i] = Number(el.value)
+    }
+  })
   const input = $<HTMLInputElement>('cup-nickname')
   input.value = p.driver.name
   input.onfocus = () => input.select()
@@ -103,11 +114,12 @@ export function cupResults(cup: Cup, record: boolean, lap: number) {
     <h2 class="title">${label}</h2>
     ${finished ? `<div class="champ"><img src="${carPic(winner.profile.model, winner.profile.paint)}" alt="">${icon('trophy')} ${safe(winner.profile.name)} · ${winner.points} pts</div>` : ''}
     <div class="round-clock">
-    <b>${TRACKS[cup.first + count - 1].name}${record ? ' · PB' : ''}</b>
+    <b>${TRACKS[cup.tracks[count - 1]].name}${record ? ' · PB' : ''}</b>
     <span>Race ${time ? formatTime(time) : 'DNF'} · Lap ${formatTime(lap)}</span></div>
+    <strong>Championship standings · ${count}/${SERIES_SIZE}</strong>
     ${standingsList(cup)}
     <div class="postlinks"><button data-action="times">${icon('time')} Top times</button><button data-action="film">${icon('resume')} Watch film</button></div>
-    ${finished ? '' : `<p>Up next · ${TRACKS[cup.first + count].name}</p>`}
+    ${finished ? '' : `<p>Up next · ${TRACKS[cup.tracks[count]].name}</p>`}
     <div class="pair"><button class="pill" data-action="leave">${icon('home')} ${finished ? 'Tracks' : 'Save & exit'}</button>
       <button class="primary action" data-action="${finished ? 'cup-replay' : 'cup-continue'}"><span>${finished ? 'New cup' : 'Next race'} ${icon('right')}</span></button>
     </div></div></div>`
@@ -119,8 +131,8 @@ export class TopTimes {
   private request?: AbortController
   private board?: TimeBoard
   constructor(private prefs: Preferences) {}
-  open() {
-    this.track = this.prefs.track
+  open(track = this.prefs.track) {
+    this.track = track
     this.tab = 'lap'
     this.choose(0)
   }
@@ -141,6 +153,23 @@ export class TopTimes {
       <div id="time-list" aria-live="polite"></div>
       <div id="own-best"></div>
       <p class="time-policy">${this.prefs.shareTimes ? 'Top 20 on this server · One place per browser' : 'Sharing off · Your new times stay on this device'}</p>`
+    if (ios) {
+      const best = this.prefs.bests[this.track]
+      $('times').innerHTML =
+        $('times').querySelector('.time-track')!.outerHTML +
+        [
+          ['Fastest lap', best?.lap],
+          ['Three laps', best?.race],
+          ['Free Drive', this.prefs.freeBests[this.track]],
+        ]
+          .map(
+            ([label, time]) =>
+              `<div class="best"><span>${label}</span> ${formatTime(Number(time) || -1)}</div>`,
+          )
+          .join('') +
+        '<p class="time-policy">Personal bests on this iPhone</p>'
+      return
+    }
     this.render()
     const load = async () => {
       const timer = window.setTimeout(() => controller.abort(), 5000)

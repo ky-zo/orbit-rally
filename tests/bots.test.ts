@@ -12,7 +12,6 @@ function drivers(offset: number) {
     paint: i,
     model: (i + offset) % VEHICLES.length,
     bot: true,
-    assist: true,
   }))
 }
 
@@ -51,9 +50,9 @@ test('default Pro opponents beat an unsteered full-throttle car on every track',
     assert.equal(DIFFICULTIES[heat.difficulty], 'Pro')
     heat.inputs[0] = { ...IDLE, gas: 1 }
     while (!heat.done) heat.step()
-    assert.ok(heat.cars.every((v) => v.finished > 0))
+    assert.ok(heat.cars.slice(1).every((v) => v.finished > 0))
     assert.ok(
-      heat.cars.slice(1).every((v) => v.finished < heat.cars[0].finished),
+      heat.cars.slice(1).every((v) => v.finished < (heat.cars[0].finished || Infinity)),
       track.name,
     )
   })

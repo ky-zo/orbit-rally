@@ -28,7 +28,9 @@ try {
   if (!base) throw Error(message)
   console.log('Testing', base)
   const tests =
-    process.argv.length > 2 ? process.argv.slice(2) : ['compat', 'explore', 'grand-prix', 'playtest', 'friends']
+    process.argv.length > 2
+      ? process.argv.slice(2)
+      : ['compat', 'explore', 'series-switch', 'free-drive', 'grand-prix', 'playtest', 'friends']
   for (const test of tests) {
     const run = spawn(process.execPath, ['tools/' + test + '.mjs'], {
       stdio: 'inherit',

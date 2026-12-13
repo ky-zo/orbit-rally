@@ -1,3 +1,4 @@
+import { ios } from '../platform.ts'
 import { cleanName, mod, TRACKS, VEHICLES } from '../../shared/data.ts'
 import { DIFFICULTIES, formatTime } from '../../shared/race.ts'
 import type { Profile } from '../../shared/data.ts'
@@ -75,7 +76,10 @@ export class Panels {
     } else if (panel === 'help') {
       $('help').innerHTML = `
         <p>Race three laps around a rolling planet. First across the line wins!</p>
-        <div class="key-list">
+        ${
+          ios
+            ? '<p>Use your left thumb to steer. Brake and drift with your right. Tap the camera for a different view, or the recovery arrow to return to the road.</p>'
+            : `<div class="key-list">
         ${[
           ['Steer', '← →', 'A D'],
           ['Accelerate', '↑', 'W'],
@@ -101,8 +105,10 @@ export class Panels {
               }</div></div>`,
           )
           .join('')}
-        </div>
+        </div>`
+        }
         <p class="tip">${icon('boost')}<span>Hold drift through a turn. Release when the meter turns blue for a speed boost.</span></p>
+        <p>Free Drive lets you explore every planet. Cross the start line, then pass each checkpoint in order and finish to clock a lap. Recover returns you to the course.</p>
         <p>On touchscreens, auto-accelerate starts on. Use both thumbs to steer and drift.</p>
         <p>Gamepad controls use the left stick, triggers for gas and brake, and X to drift.</p>
         <button class="primary action" data-action="close"><span>Got it</span></button>`
@@ -157,19 +163,22 @@ export class Panels {
             ],
             p.quality,
           )}
-          ${toggle('assist', 'Steering assist', p.driver.assist)}
           ${toggle('auto', 'Auto-accelerate', p.auto)}
           ${toggle('motion', 'Extra motion', p.motion)}
           ${toggle('flyover', 'Finish flyover', p.flyover)}
-          ${toggle('shareTimes', 'Share race times', p.shareTimes)}
+          ${ios ? toggle('haptics', 'Haptic feedback', p.haptics) : toggle('shareTimes', 'Share race times', p.shareTimes)}
           ${toggle('audio', 'Sound', p.audio)}
           ${range('engine', 'My engine', p.engine)}
           ${range('fx', 'Effects', p.fx)}
           ${range('music', 'Music', p.music)}
         </div>
-        <details class="privacy"><summary>Browser ID &amp; rankings</summary>
-        <p>With sharing on, your nickname, car and best times appear on this server. A salted fingerprint recognizes this browser on this site. Resetting it leaves past records in place.</p>
-        <button class="text-button" data-action="reset-id">Reset browser ID</button></details>
+        ${
+          ios
+            ? '<p>Your nickname and personal bests stay on this iPhone. Online players see a race number.</p><button class="text-button" data-action="privacy">Privacy policy</button>'
+            : `<details class="privacy"><summary>Browser ID &amp; rankings</summary>
+        <p>With sharing on, your nickname, car and best times appear on this server. A random ID recognizes this browser on this site. Resetting it leaves past records in place.</p>
+        <button class="text-button" data-action="reset-id">Reset browser ID</button></details>`
+        }
         ${best ? `<div class="best"><span>${TRACKS[p.track].name}</span> Best lap ${formatTime(best.lap)} · Race ${formatTime(best.race)}</div>` : ''}
         <div class="pair">${btn('full', 'full', 'Full screen (F)')}<button class="primary action" data-action="close"><span>Done</span></button></div>`
     } else if (panel === 'pause') {

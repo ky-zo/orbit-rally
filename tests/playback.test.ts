@@ -22,7 +22,6 @@ function setup(track: number) {
       name: 'Car' + i,
       model: i,
       paint: i,
-      assist: true,
     })),
   }
   const server = new Heat(getCircuit(track), start.roster, start.seed, start.level)
@@ -77,7 +76,7 @@ for (const [track, hz] of [
           moving++
         }
         const arm = client.c.forkAt(v.s)
-        if (arm) assert.ok(Math.abs(v.x) >= arm.inner && Math.abs(v.x) <= arm.outer)
+        if (arm) assert.ok(Math.abs(v.x) >= arm.inner)
         assert.ok(Math.abs(v.s - server.cars[i].s) < 1.6, 'Predicted bot diverged from the server')
       }
       last = client.cars
@@ -114,6 +113,7 @@ test('Prediction cannot record a lap or a result before the authoritative timing
   me.s = server.c.length * 3 - 0.13
   me.speed = 26
   me.laps = [20, 20]
+  me.checkpoint = server.c.checkpoints.length - 1
   me.time = 40
   client.push(snapshot(), 0)
   client.sample(0, gas, 110)

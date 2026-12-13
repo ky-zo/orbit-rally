@@ -48,6 +48,7 @@ export class Circuit {
   jumps: number[]
   readonly forks: readonly Fork[]
   readonly crossings: { over: number; under: number }[] = []
+  readonly checkpoints: number[]
   gate: number
   constructor(public index: number) {
     this.def = TRACKS[index]
@@ -158,6 +159,30 @@ export class Circuit {
           (2 * this.step)
       }
     }
+    // Prefer straight approaches. A gate at a split spans both routes.
+    this.checkpoints = [0]
+    const sections = 10
+    for (let i = 1; i < sections; i++) {
+      const center = (this.length * i) / sections
+      let best = center,
+        score = Infinity
+      for (let offset = -15; offset <= 15; offset++) {
+        const at = center + offset
+        const cost =
+          Math.abs(this.curvature(at)) * 90 +
+          Math.abs(offset) * 0.11 +
+          (this.forkAt(at) ? 10 : 0) +
+          (this.crossings.some(({ over, under }) => Math.min(Math.abs(at - over), Math.abs(at - under)) < 12)
+            ? 10
+            : 0)
+        if (cost < score) {
+          best = at
+          score = cost
+        }
+      }
+      this.checkpoints.push(best)
+    }
+    this.checkpoints.push(this.length)
   }
   // Keep the deck flat over both lanes and ease back down to the planet.
   bridgeLift(s: number) {

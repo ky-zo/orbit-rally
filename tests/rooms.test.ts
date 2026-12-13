@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Rooms, type Peer } from '../src/shared/rooms.ts'
 import { validRoom, type Event, type Mode } from '../src/shared/protocol.ts'
-import { IDLE } from '../src/shared/race.ts'
+import { cpuPilot, IDLE } from '../src/shared/race.ts'
 import { SLOTS } from '../src/shared/data.ts'
 
 function fixture(name = 'Potato') {
@@ -19,7 +19,7 @@ function join(rooms: Rooms, p: Peer, mode: Mode = 'public', track = 1, code?: st
   rooms.handle(p, {
     type: 'join',
     track,
-    profile: { name: p.id, model: 0, paint: 1, assist: true },
+    profile: { name: p.id, model: 0, paint: 1 },
     mode,
     code,
   })
@@ -119,7 +119,8 @@ test('offline racing uses the same lap count, events and final standings', () =>
   join(r, p, 'solo', 4)
   r.handle(p, { type: 'start' })
   for (let i = 0; i < 11000 && p.room; i++) {
-    if (i % 9 === 1) r.handle(p, { type: 'drive', controls: { ...IDLE, gas: 1 } })
+    const heat = p.room.heat
+    if (heat) r.handle(p, { type: 'drive', controls: cpuPilot(heat.c, heat.cars, 0, 0.6, 2, 0) })
     r.step()
   }
   const last = messages.at(-1)
@@ -138,7 +139,7 @@ test('invalid requests are rejected and profile values are bounded', () => {
     type: 'join',
     mode: 'public',
     track: 0,
-    profile: { name: '<b>Hello+++++ there world', model: -1, paint: 79, assist: true },
+    profile: { name: '<b>Hello+++++ there world', model: -1, paint: 79 },
   })
   const last = messages.at(-1)
   assert.ok(last?.type === 'lobby')

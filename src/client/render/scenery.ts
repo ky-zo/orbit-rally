@@ -12,7 +12,6 @@ import {
   skyBlue,
   gold,
   navy,
-  iron,
   silver,
   wood,
   bark,
@@ -144,7 +143,7 @@ export function startingGate(s: Stage) {
     }
 }
 
-function rails(s: Stage) {
+function edgeMarkers(s: Stage) {
   const b = s.b,
     world = s.c.index
   const color = world === 4 ? '#64fffe' : world === 1 ? '#ff951c' : world === 2 || world === 3 ? wood : ivory
@@ -170,21 +169,12 @@ function rails(s: Stage) {
       const slope = f.slope + f.bankRate * (s.c.gate + 0.448) * sign
       const len = 2.386 * Math.hypot(stretch, slope),
         tilt = Math.atan2(slope, stretch)
-      b.box(world === 2 || world === 3 ? bark : iron, [0, 0.528, 0], [0.272, 1.817, 0.302])
-      if (world === 2 || world === 3) {
-        b.box(color, [0, 0.969, 0], [0.335, 0.357, len], [tilt, 0, 0])
-      } else {
-        const bright = world === 1 || world === 4
-        b.box(
-          bright ? navy : world === 8 ? (chain % 13 < 3 ? red : silver) : chain % 6 < 3 ? color : red,
-          [0, 0.751, 0],
-          [0.647, 1.383, len],
-          [tilt, 0, 0],
-        )
-        b.box(bright ? color : silver, [0, 1.442, 0], [0.531, 0.15, len], [tilt, 0, 0])
-      }
+      // Low kerbs indicate the bend without fencing the car in.
+      const stripe = world === 1 || world === 4 ? color : chain % 6 < 3 ? (world === 8 ? silver : color) : red
+      b.box(stripe, [0, 0.074, 0], [0.53, 0.24, len], [tilt, 0, 0])
       if ((!was || chain % 7 === 3) && sign * f.k < -0.036) {
         const side = sign > 0 ? 1 : -1
+        s.along(d, (s.c.gate + 3.4) * sign)
         b.box(navy, [0, 1.884, 0], [0.294, 2.992, 0.231])
         b.local([0, 2.935, 0], [0, -side * 0.974, 0], 1, () => {
           b.box('#273448', [0, 0, 0], [3.109, 1.943, 0.206])
@@ -243,7 +233,7 @@ function sunshine(s: Stage) {
   s.site(-126, -24, 6.9, 0.766, 0.078)
   grandstand(s)
 }
-function forest(s: Stage) {
+function* forest(s: Stage) {
   const b = s.b,
     world = s.c.index,
     rnd = s.random
@@ -260,11 +250,12 @@ function forest(s: Stage) {
   ][world]
   const treeCount = [1780, 470, 3140, 3050, 700, 680, 0, 1120, 860][world]
   for (let i = 0; i < treeCount; i++) {
+    if (i % 192 === 0) yield
     const n = polar(rnd() * 360, Math.asin(rnd() * 2 - 1) * 57.29578)
     const nearest = s.c.closest(n),
       d = nearest.distance - s.c.outer(nearest.s)
     const { shore, height } = s.land.sample(n, nearest.distance, nearest.s)
-    if (d < 1.516 || shore < 0.892) continue
+    if (d < 3.8 || shore < 0.892) continue
     const scale = Math.min(0.49 + rnd() * 0.728, d * (world === 1 ? 0.267 : 0.393))
     if (!s.free(n, scale * 1.826)) continue
     const front = V(rnd(), rnd(), rnd()).normalize()
@@ -296,6 +287,7 @@ function forest(s: Stage) {
   s.flush()
   // Scatter flowers and shore rocks in separate clusters, leaving a clear run-off.
   for (let i = 0; i < (world >= 5 ? 1300 : 3650); i++) {
+    if (i % 192 === 0) yield
     const n = polar(rnd() * 360, Math.asin(rnd() * 2 - 1) * 57.29578)
     const nearest = s.c.closest(n)
     const { shore, height } = s.land.sample(n, nearest.distance, nearest.s)
@@ -333,7 +325,7 @@ function forest(s: Stage) {
   }
 }
 
-export function buildScenery(land: Landscape) {
+export function* buildScenery(land: Landscape) {
   const stage = new Stage(land)
   startingGate(stage)
   if (stage.c.index === 0) sunshine(stage)
@@ -341,6 +333,7 @@ export function buildScenery(land: Landscape) {
   else if (stage.c.index >= 5) coastalScenery(stage)
   else otherWorlds(stage)
   stage.flush()
+  yield
   buildTunnels(stage)
   stage.root.add(buildBridges(stage.c))
   for (const { over } of stage.c.crossings) {
@@ -352,10 +345,11 @@ export function buildScenery(land: Landscape) {
         )
     }
   }
-  rails(stage)
+  yield
+  edgeMarkers(stage)
   if (stage.c.index >= 5) gpRoad(stage)
   stage.flush()
-  if (stage.c.index !== 6 && stage.c.index !== 9) forest(stage)
+  if (stage.c.index !== 6 && stage.c.index !== 9) yield* forest(stage)
   stage.flush()
   return stage
 }

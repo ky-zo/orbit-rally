@@ -26,7 +26,7 @@ const invite = (i, code) =>
     ws.on('message', (raw) => {
       const event = JSON.parse(raw.toString())
       if (event.type === 'welcome') {
-        const profile = { name: 'Driver ' + i, paint: i, model: i, assist: true }
+        const profile = { name: 'Driver ' + i, paint: i, model: i }
         ws.send(JSON.stringify({ type: 'join', mode: 'invite', track: 0, profile, code }))
       } else if (event.type === 'lobby' || event.type === 'error') {
         client.lobby = event

@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { finishRound, POINTS, restoreCup, standings, startCup } from '../src/client/championship.ts'
 import { SLOTS, SERIES_SIZE } from '../src/shared/data.ts'
-import { IDLE } from '../src/shared/race.ts'
+import { cpuPilot, gridCar } from '../src/shared/race.ts'
 import { Rooms, type Peer } from '../src/shared/rooms.ts'
 import type { FinishRecord } from '../src/shared/records.ts'
 
-const grid = Array.from({ length: SLOTS }, (_, i) => ({ model: i, paint: i, name: 'D' + i, assist: true }))
+const grid = Array.from({ length: SLOTS }, (_, i) => ({ model: i, paint: i, name: 'D' + i }))
 
 for (const first of [0, SERIES_SIZE])
   test(
@@ -39,9 +39,11 @@ for (const first of [0, SERIES_SIZE])
         // The server should settle all remaining racing positions as soon as
         // the first human crosses the finish line in an individual event.
         while (heat.clock < 40) rooms.step()
+        heat.cars[0] = gridCar(0)
         heat.cars[0].s = heat.c.length * 3 - 0.1
         heat.cars[0].speed = 18
         heat.cars[0].laps = [16, 17]
+        heat.cars[0].checkpoint = heat.c.checkpoints.length - 1
         heat.cars[0].time = 33
 
         rooms.step()
@@ -116,11 +118,31 @@ test('Driver fingerprints stay out of the race feed, and opting out publishes no
   rooms.handle(player, { type: 'start' })
   for (let i = 0; i < 13000 && rooms.rooms.size; i++) {
     if (i % 10 === 1) {
-      for (const p of [player, guest]) rooms.handle(p, { type: 'drive', controls: { ...IDLE, gas: 1 } })
+      for (const p of [player, guest]) {
+        const heat = p.room?.heat
+        if (heat)
+          rooms.handle(p, {
+            type: 'drive',
+            controls: cpuPilot(heat.c, heat.cars, p.slot!, 0.6, 2, heat.drivers[p.slot!].model),
+          })
+      }
     }
     rooms.step()
   }
   assert.equal(saved.length, 1)
   assert.equal(saved[0].name, 'D0')
   assert.equal(saved[0].key, key)
+})
+
+test('Mixed schedules survive reload, reject out-of-order rounds and migrate older saves', () => {
+  const tracks = [9, 1, 6, 0, 4]
+  const cup = startCup(grid[0], 2, 123, 0, tracks)
+  const times = [60, 61, 62, 63, 64, 65]
+  assert.equal(finishRound(cup, 0, grid, times), false)
+  assert.ok(finishRound(cup, 9, grid, times))
+  const saved = restoreCup(JSON.parse(JSON.stringify(cup)))!
+  assert.deepEqual(saved.tracks, tracks)
+  assert.ok(finishRound(saved, 1, grid, times))
+  assert.equal(restoreCup({ ...cup, tracks: [0, 1, 2, 3, 10] }), undefined)
+  assert.deepEqual(restoreCup({ ...startCup(grid[0], 2, 123, 5), tracks: undefined })?.tracks, [5, 6, 7, 8, 9])
 })

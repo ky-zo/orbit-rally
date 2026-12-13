@@ -10,10 +10,10 @@ export class Cutaway {
   private focus = { value: new Vector4() }
   private floor = { value: 0 }
 
-  aim(c: Circuit, s: number, point: Vector3, height: number) {
-    const size = 9.5 * (1 - smooth(10, 21, coverDistance(c, s)))
+  aim(c: Circuit, s: number, point: Vector3, height: number, exploring = false) {
+    const size = exploring ? 7 : 9.5 * (1 - smooth(10, 21, coverDistance(c, s)))
     this.focus.value.set(point.x, point.y, point.z, size)
-    this.floor.value = RADIUS + height + 3.25
+    this.floor.value = RADIUS + height + (exploring ? 0.35 : 3.25)
   }
 
   reset() {

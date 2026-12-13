@@ -1,10 +1,11 @@
-import { cleanName, PAINTS, SLOTS, SERIES_SIZE, VEHICLES, type Profile } from '../shared/data.ts'
+import { TRACKS, cleanName, PAINTS, SLOTS, SERIES_SIZE, VEHICLES, type Profile } from '../shared/data.ts'
 import { DIFFICULTIES } from '../shared/race.ts'
 
 export const POINTS = [15, 10, 7, 5, 3, 1] as const
 
 // Each round keeps the same six grid slots. Slot zero is the human.
 export type Cup = {
+  tracks: number[]
   first: number
   level: number
   seed: number
@@ -13,14 +14,31 @@ export type Cup = {
   rounds: number[][]
 }
 
-export function startCup(driver: Profile, level: number, seed: number, first = 0): Cup {
-  return { first, driver: { ...driver }, level, seed, rivals: [], rounds: [] }
+export function seriesTracks(first: number) {
+  return Array.from({ length: SERIES_SIZE }, (_, i) => first + i)
+}
+
+export function startCup(
+  driver: Profile,
+  level: number,
+  seed: number,
+  first = 0,
+  tracks = seriesTracks(first),
+): Cup {
+  return { first, tracks: tracks.slice(), driver: { ...driver }, level, seed, rivals: [], rounds: [] }
 }
 
 export function restoreCup(input: unknown): Cup | undefined {
   if (!input || typeof input !== 'object') return
   const cup = { first: 0, ...(input as Partial<Cup>) } as Cup
   if (cup.first !== 0 && cup.first !== SERIES_SIZE) return
+  if (cup.tracks === undefined) cup.tracks = seriesTracks(cup.first)
+  if (
+    !Array.isArray(cup.tracks) ||
+    cup.tracks.length !== SERIES_SIZE ||
+    !cup.tracks.every((i) => Number.isInteger(i) && TRACKS[i])
+  )
+    return
   const valid = (p: Profile) =>
     p &&
     typeof p.name === 'string' &&
@@ -56,14 +74,13 @@ export function restoreCup(input: unknown): Cup | undefined {
 
 export function finishRound(cup: Cup, track: number, roster: Profile[], times: number[]) {
   if (
-    track !== cup.first + cup.rounds.length ||
-    track >= cup.first + SERIES_SIZE ||
+    track !== cup.tracks[cup.rounds.length] ||
+    cup.rounds.length >= SERIES_SIZE ||
     times.length !== SLOTS ||
     roster.length !== SLOTS
   )
     return false
-  if (!cup.rounds.length)
-    cup.rivals = roster.slice(1).map(({ name, model, paint, assist }) => ({ name, model, paint, assist }))
+  if (!cup.rounds.length) cup.rivals = roster.slice(1).map(({ name, model, paint }) => ({ name, model, paint }))
   cup.rounds.push(times.slice())
   return true
 }

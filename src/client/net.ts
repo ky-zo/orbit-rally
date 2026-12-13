@@ -1,6 +1,7 @@
+import { ios, raceHost } from './platform.ts'
 import { FIXED, START_TIME, mix, clamp } from '../shared/data.ts'
 import { getCircuit, type Circuit } from '../shared/circuit.ts'
-import { Heat, IDLE, gridCar, roadClamp, type Controls, type VehicleState } from '../shared/race.ts'
+import { Heat, IDLE, gridCar, respectDivider, type Controls, type VehicleState } from '../shared/race.ts'
 import { Rooms, type Peer } from '../shared/rooms.ts'
 import { PATH, type Command, type Event, type Join, type State, type RaceStart } from '../shared/protocol.ts'
 
@@ -23,8 +24,11 @@ export class Connection {
   join(request: Join) {
     this.close()
     this.paused = false
+    if (ios && (request.mode === 'solo' || request.mode === 'cup')) return this.local(request)
     const ws = (this.socket = new WebSocket(
-      (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + PATH,
+      ios
+        ? 'wss://' + raceHost + PATH
+        : (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + PATH,
     ))
     const pingSamples: number[] = []
     let matched = false
@@ -44,6 +48,12 @@ export class Connection {
     ws.onmessage = (e) => {
       if (this.socket !== ws) return
       const event = JSON.parse(e.data) as Event
+      // Never show free-form names received from the public web game on iOS.
+      if (ios && 'roster' in event) {
+        for (const driver of event.roster) {
+          if (driver && !driver.bot) driver.name = driver.id === this.id ? 'You' : 'Racer ' + (driver.slot + 1)
+        }
+      }
       this.lastMessage = performance.now()
       if (event.type === 'welcome') {
         this.id = event.id
@@ -149,10 +159,14 @@ export class Playback {
     this.slot = start.roster.findIndex((x) => x.id === id)
     this.cars = start.roster.map((_, i) => gridCar(i))
     this.errors = start.roster.map(noError)
-    this.simulation = new Heat(this.c, start.roster, start.seed, start.level)
+    this.simulation = new Heat(this.c, start.roster, start.seed, start.level, start.freeDrive)
     this.prior = this.cars
   }
   resume() {
+    if (this.start.freeDrive) {
+      this.lastFrame = undefined
+      return
+    }
     // A solo pause suspends simulation time, but the browser clock keeps running.
     this.waiting = true
     this.pending.length = 0
@@ -199,12 +213,27 @@ export class Playback {
     const fraction = clamp(tick + 1 - sim.tick, 0, 1)
     return sim.cars.map((v, i) => {
       const car = copyCar(v)
+      // A reset is instantaneous. Keep the old pose until its tick arrives.
+      if (v.recovery > this.prior[i].recovery && fraction < 1 - 1e-7) return copyCar(this.prior[i])
+      if (!!v.roam !== !!this.prior[i].roam) return car
       for (const key of poseKeys) car[key] = mix(this.prior[i][key], v[key], fraction)
       return car
     })
   }
 
   sample(now: number, input: Controls, latency: number) {
+    if (this.start.freeDrive) {
+      // Local, unlimited practice uses the same fixed-step driving and gate
+      // rules. No networking or public leaderboard submission.
+      const sim = this.simulation
+      this.time += Math.min(0.15, (now - (this.lastFrame ?? now)) / 1000)
+      this.lastFrame = now
+      sim.inputs[0] = input
+      while (sim.clock + FIXED <= this.time) sim.step()
+      this.cars = sim.cars
+      this.clock = sim.clock
+      return
+    }
     const state = this.state
     if (!state || this.waiting) return
     const recent = state.tick * FIXED
@@ -240,6 +269,7 @@ export class Playback {
       if (confirmed.finished) return copyCar(confirmed)
       v.finished = confirmed.finished
       v.time = confirmed.time
+      v.checkpoint = confirmed.checkpoint
       v.laps = confirmed.laps.slice()
       const error = this.errors[i]
       if (old) for (const key of poseKeys) error[key] += old[i][key] - v[key]
@@ -247,6 +277,9 @@ export class Playback {
       const fork = this.c.forkAt(v.s)
       const snap =
         reset ||
+        !!v.roam ||
+        !!old?.[i].roam ||
+        Math.abs(error.yaw) > Math.PI ||
         Math.abs(error.s) > 8 ||
         Math.abs(error.x) > 4 ||
         (old && v.recovery > old[i].recovery + 0.08) ||
@@ -257,7 +290,7 @@ export class Playback {
         v[key] += error[key]
       }
       v.air = Math.max(0, v.air)
-      v.x = roadClamp(this.c, this.c.forkAt(v.s), v.x, side)
+      if (this.start.roster[i].bot) v.x = respectDivider(this.c, this.c.forkAt(v.s), v.x, side)
       return v
     })
   }

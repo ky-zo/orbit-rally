@@ -1,3 +1,4 @@
+import { ios, native, raceHost } from './platform.ts'
 import { routePreview, locations } from './ui/gp.ts'
 import './ui/base.css'
 import './ui/panels.css'
@@ -5,7 +6,7 @@ import './ui/race.css'
 import './ui/competition.css'
 import { playFlyover } from './cinema/flyover.ts'
 import { cupPanel, cupResults, selectDifficulty, TopTimes } from './ui/competition.ts'
-import { startCup, finishRound } from './championship.ts'
+import { seriesTracks, startCup, finishRound } from './championship.ts'
 import { driverKey, forgetDriver } from './identity.ts'
 import { SERIES_SIZE, TRACKS, VEHICLES, PAINTS, nickname, mod } from '../shared/data.ts'
 import { IDLE, type Controls } from '../shared/race.ts'
@@ -28,6 +29,7 @@ class Game {
   times = new TopTimes(this.prefs)
   private level = this.prefs.level
   private garageForCup = false
+  private picks: number[] = []
   private restartCup = false
   private watching = false
   sound = new AudioBus(this.prefs.audio, this.prefs.music, this.prefs.fx)
@@ -97,6 +99,16 @@ class Game {
     })
     window.addEventListener('pointerdown', () => this.sound.unlock(), { capture: true })
     window.addEventListener('keydown', () => this.sound.unlock(), { capture: true })
+    if (ios)
+      window.addEventListener('rally-suspend', () => {
+        this.input.clear()
+        if (
+          this.screen === 'race-ui' &&
+          !this.panels.current &&
+          (this.lobby?.solo || this.race?.start.freeDrive)
+        )
+          this.action('pause')
+      })
     document.addEventListener('visibilitychange', () => {
       this.sound.sync()
       if (document.hidden) this.input.clear()
@@ -161,6 +173,9 @@ class Game {
       case 'level':
         p.level = Number(value)
         break
+      case 'haptics':
+        p.haptics = checked
+        break
       case 'shareTimes':
         p.shareTimes = checked
         break
@@ -170,11 +185,11 @@ class Game {
       case 'quality':
         this.view.setQuality(value as Quality)
         break
+      case 'recover':
+        this.holdReset = performance.now() + 135
+        break
       case 'camera':
         p.camera = value as CameraMode
-        break
-      case 'assist':
-        p.driver.assist = checked
         break
       case 'solo':
         p.solo = value === 'solo'
@@ -234,7 +249,7 @@ class Game {
   }
   private dismiss() {
     if (!this.panels.current || !this.prefs.named) return
-    if (this.panels.current === 'pause' && this.lobby?.solo) this.race?.resume()
+    if (this.panels.current === 'pause' && (this.lobby?.solo || this.race?.start.freeDrive)) this.race?.resume()
     this.times.close()
     this.panels.close()
     this.input.enabled = this.screen === 'race-ui'
@@ -293,7 +308,12 @@ class Game {
     this.prefs.track = next
     persist(this.prefs)
     this.refreshMenu()
-    this.view.change(next, this.prefs.driver, mod(next - previous, TRACKS.length) <= 2 ? 1 : -1)
+    this.view.change(
+      next,
+      this.prefs.driver,
+      mod(next - previous, TRACKS.length) <= 2 ? 1 : -1,
+      this.screen === 'menu',
+    )
   }
   private join(mode: Mode, code?: string) {
     this.dismiss()
@@ -308,8 +328,9 @@ class Game {
       type: 'join' as const,
       mode,
       code,
-      track,
-      profile: cup?.driver ?? driver,
+      track: cup ? cup.tracks[cup.rounds.length] : track,
+      profile:
+        ios && mode !== 'solo' && mode !== 'cup' ? { ...driver, name: 'Racer' } : (cup?.driver ?? driver),
       level: cup?.level ?? this.prefs.level,
       cupSeed: cup?.seed,
       driverKey: this.prefs.shareTimes ? driverKey() : undefined,
@@ -319,6 +340,7 @@ class Game {
   }
   private leave() {
     this.dismiss()
+    if (this.lobby?.cup) this.view.change(this.prefs.track, this.prefs.driver)
     this.connection.close()
     this.lobby = this.race = this.hud = undefined
     this.sound.stop()
@@ -328,9 +350,10 @@ class Game {
   }
   private async copy() {
     if (!this.lobby?.code) return
-    const url = new URL(location.pathname, location.origin)
+    const url = ios ? new URL('https://' + raceHost + '/') : new URL(location.pathname, location.origin)
     url.searchParams.set('room', this.lobby.code)
     url.searchParams.set('track', String(this.lobby.track))
+    if (ios) return native(url.href)
     try {
       await navigator.clipboard.writeText(url.href)
       this.toast('Invite link copied')
@@ -351,16 +374,18 @@ class Game {
       case 'lobby': {
         const first = this.screen !== 'lobby'
         this.lobby = event
-        if (this.prefs.track !== event.track) this.choose(event.track)
+        if (event.cup && first) this.view.change(event.track, this.prefs.cup!.driver)
+        else if (!event.cup && this.prefs.track !== event.track) this.choose(event.track)
         if (first) {
           this.setScreen('lobby')
-          if (this.connection.playingLocal) this.toast('Server unavailable · Playing with bots')
+          if (this.connection.playingLocal && !(ios && (this.prefs.solo || event.cup)))
+            this.toast('Server unavailable · Playing with bots')
         }
-        renderLobby(event, this.connection.id, this.sound, first)
+        renderLobby(event, this.connection.id, this.sound, first, this.prefs.cup?.rounds.length ?? 0)
         break
       }
       case 'race': {
-        const r = (this.race = new Playback(event, this.connection.id))
+        const r = (this.race = new Playback(event, event.freeDrive ? 'local' : this.connection.id))
         if (r.slot === -1) {
           this.leave()
           this.toast('Your seat was lost. Rejoin the race.')
@@ -388,22 +413,29 @@ class Game {
         break
     }
   }
-  private openCup(restart = false) {
+  private openCup(restart = false, fromGarage = false) {
     this.restartCup = restart
-    this.level = this.prefs.level
-    cupPanel(this.prefs, restart)
+    if (!fromGarage) {
+      this.level = this.prefs.level
+      const cup = this.prefs.cup
+      this.picks =
+        cup && !cup.rounds.length
+          ? cup.tracks.slice()
+          : seriesTracks(this.prefs.track >= SERIES_SIZE ? SERIES_SIZE : 0)
+    }
+    cupPanel(this.prefs, this.picks, restart)
     this.panels.open('championship')
   }
   private raceCup() {
     const cup = this.prefs.cup
     if (!cup || cup.rounds.length >= SERIES_SIZE) return
-    this.choose(cup.first + cup.rounds.length)
     this.join('cup')
   }
   private film(short = false) {
     if (this.watching) return
     if (this.panels.current) this.dismiss()
     this.watching = true
+    this.view.releasePreview()
     this.input.clear()
     this.sound.hold(true)
     const p = this.prefs
@@ -412,7 +444,7 @@ class Game {
     $('ui').inert = true
     playFlyover({
       short: short && !finale,
-      startTrack: short && !finale ? p.track : p.track >= SERIES_SIZE ? SERIES_SIZE : 0,
+      startTrack: short && !finale ? (this.race?.c.index ?? p.track) : p.track >= SERIES_SIZE ? SERIES_SIZE : 0,
       quality: p.quality === 'ultra' ? 'high' : p.quality === 'low' ? 'mobile' : undefined,
       sound: p.audio,
       music: p.music,
@@ -453,7 +485,7 @@ class Game {
         }
         break
       case 'times':
-        this.times.open()
+        this.times.open(this.race?.c.index)
         this.panels.open('times')
         break
       case 'time-race':
@@ -492,6 +524,7 @@ class Game {
           p.level,
           crypto.getRandomValues(new Uint32Array(1))[0],
           p.track >= SERIES_SIZE ? SERIES_SIZE : 0,
+          this.picks,
         )
         persist(p)
         this.raceCup()
@@ -535,7 +568,7 @@ class Game {
         if (this.garageForCup) {
           this.garageForCup = false
           const level = this.level
-          this.openCup(this.restartCup)
+          this.openCup(this.restartCup, true)
           this.level = level
           selectDifficulty(level)
         }
@@ -554,6 +587,19 @@ class Game {
         else if (document.fullscreenEnabled)
           void document.documentElement.requestFullscreen().catch(() => this.toast('Full screen unavailable'))
         break
+      case 'free-drive':
+        this.view.lobby()
+        this.receive({
+          type: 'race',
+          freeDrive: true,
+          track: p.track,
+          code: '',
+          level: p.level,
+          seed: 0,
+          cup: false,
+          roster: [{ ...p.driver, id: 'local', slot: 0, bot: false }],
+        })
+        break
       case 'race':
         this.join(p.solo ? 'solo' : 'public')
         break
@@ -565,6 +611,9 @@ class Game {
       case 'host':
         this.join('host')
         break
+      case 'privacy':
+        if (ios) native('privacy')
+        break
       case 'copy':
         void this.copy()
         break
@@ -574,6 +623,9 @@ class Game {
       case 'leave':
         this.leave()
         break
+      case 'recover':
+        this.holdReset = performance.now() + 135
+        break
       case 'camera':
         p.camera = ({ steady: 'closer', closer: 'wide', wide: 'chase', chase: 'steady' } as const)[p.camera]
         this.toast(cameraNames[p.camera] + ' camera')
@@ -582,8 +634,8 @@ class Game {
       case 'pause':
         this.input.clear()
         this.input.enabled = false
-        this.panels.open('pause', this.lobby?.solo)
-        if (this.lobby?.solo) {
+        this.panels.open('pause', this.lobby?.solo || this.race?.start.freeDrive)
+        if (this.lobby?.solo || this.race?.start.freeDrive) {
           this.connection.freeze(true)
           this.sound.hold(true)
         }
@@ -613,6 +665,7 @@ class Game {
     if (this.screen === 'menu') {
       if (key === 'ArrowLeft' || key === 'KeyA') this.action('prev')
       if (key === 'ArrowRight' || key === 'KeyD') this.action('next')
+      if (key === 'KeyV') this.action('free-drive')
       if (key === 'KeyP') this.action('championship')
       if (key === 'KeyT') this.action('times')
       if (key === 'KeyG') this.action('garage')
@@ -639,7 +692,6 @@ class Game {
   private sendControls(now: number, controls: Controls) {
     const diff = now - this.lastSend
     if (controls.reset && !this.sent.reset) this.holdReset = now + 135
-    if (this.holdReset > now) controls = { ...controls, reset: true }
     const changed =
       controls.brake !== this.sent.brake ||
       controls.gas !== this.sent.gas ||
@@ -685,7 +737,7 @@ class Game {
       this.lastResultsCheck = performance.now()
     }
     if (v.finished && this.prefs.motion) {
-      if (this.prefs.flyover) this.film(true)
+      if (!r.start.cup && this.prefs.flyover) this.film(true)
       else confetti($('results'), Math.round(v.finished * 1000))
     }
   }
@@ -696,14 +748,29 @@ class Game {
     }
     const r = this.race
     const input = this.input.poll(this.prefs.auto)
+    if (this.holdReset > now) input.reset = true
     const controls = this.input.enabled ? input : IDLE
-    const paused = this.lobby?.solo && this.panels.current === 'pause'
+    const paused = (this.lobby?.solo || r?.start.freeDrive) && this.panels.current === 'pause'
     if (this.screen === 'race-ui' && r && this.hud) {
       if (!paused) {
-        this.sendControls(now, controls)
+        if (!r.start.freeDrive) this.sendControls(now, controls)
+        const laps = r.cars[r.slot].laps.length
+        const before = r.cars[r.slot]
+        const gate = before.checkpoint,
+          boost = before.boost
         r.sample(now, controls, this.connection.latency)
+        if (ios && this.prefs.haptics) {
+          const me = r.cars[r.slot]
+          if (me.boost > 0 && !boost) native('boost')
+          else if (me.checkpoint !== gate) native('checkpoint')
+        }
+        if (r.start.freeDrive && r.cars[r.slot].laps.length > laps) {
+          const best = this.prefs.freeBests
+          best[r.c.index] = Math.min(best[r.c.index] ?? Infinity, r.cars[r.slot].laps.at(-1)!)
+          persist(this.prefs)
+        }
         this.view.draw(now, r)
-        this.hud.update(this.view, this.sound, now)
+        this.hud.update(this.view, this.sound, now, this.prefs.freeBests[r.c.index])
         this.sound.update(r, controls)
         if (r.cars[r.slot].finished || r.state?.done) this.finish(r)
       }
@@ -716,8 +783,9 @@ class Game {
     } else {
       if (this.panels.current === 'garage') this.panels.studio?.draw(now, this.prefs.motion)
       this.view.draw(now)
+      if (this.screen === 'menu') this.view.prepareSeries()
     }
-    this.sound.musicFrame(this.prefs.track, this.screen === 'race-ui')
+    this.sound.musicFrame(this.race?.c.index ?? this.prefs.track, this.screen === 'race-ui')
     requestAnimationFrame((t) => this.frame(t))
   }
 }

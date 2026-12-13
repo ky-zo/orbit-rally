@@ -46,7 +46,7 @@ All racers need the same server. A localhost link works only on the machine runn
 
 ## Championship
 
-Select **Originals** or **Grand Prix**, then choose **Championship** or press **P**. Each series saves its own standings. Set a nickname, use the garage button to pick your car, and select a difficulty. You face the same five opponents for three laps on each planet in that series. Your car, steering assist and difficulty stay the same throughout the cup.
+Select **Originals** or **Grand Prix**, then choose **Championship** or press **P**. Each series saves its own standings. Set a nickname, use the garage button to pick your car, and select a difficulty. Choose any of the ten tracks for each round, including repeats. The selected series supplies the default tracks and holds the save. You face the same five opponents for three laps per round. Your car and difficulty stay the same throughout the cup.
 
 | Level | How the field drives |
 | --- | --- |
@@ -55,7 +55,7 @@ Select **Originals** or **Grand Prix**, then choose **Championship** or press **
 | Pro (default) | Fast racing lines and drift boosts |
 | Legend | Late braking, aggressive lines and frequent boosts |
 
-The six places earn 15, 10, 7, 5, 3 and 1 points respectively. An unfinished race earns zero. Ties go to the most wins, then the most finishes, then the lowest combined time. The standings save in this browser after each round. Use **Save & exit** and **Continue cup** to come back between races. Leaving mid-race restarts that round on your next attempt.
+The six places earn 15, 10, 7, 5, 3 and 1 points respectively. An unfinished race earns zero. Ties go to the most wins, then the most finishes, then the lowest combined time. After each race, the standings show the latest times, points earned and overall totals. They save in this browser. Use **Save & exit** and **Continue cup** to come back between races. Leaving mid-race restarts that round on your next attempt.
 
 Set **Settings → Bot difficulty** for single races. In multiplayer, the first driver sets the difficulty for any bots filling empty places.
 
@@ -63,7 +63,7 @@ Set **Settings → Bot difficulty** for single races. In multiplayer, the first 
 
 The first time you visit, enter a nickname of up to 14 characters. This also applies to friend invites. To change it later, click your nickname below the logo, or edit it in the garage. **Top times** (**T**) shows the fastest lap and fastest three-lap race for each planet. Each board shows 20 drivers plus your own rank if you are outside that group. Completing all three laps in a server-run race qualifies you for both lists. The server calculates the times and keeps your best result in each category. Offline finishes contribute to personal bests on this device.
 
-**Share race times** is on by default. For recognition without an account, the game makes a fingerprint once from this site's address, a random salt, browser language, logical processor count and screen colour depth. It saves only the SHA-256 digest in local browser storage. When sharing is on, it sends that ID to the game server to associate your results. The original device signals stay in the browser. Other players can see the nickname, car, difficulty and times on this server. The leaderboard never returns the ID to them.
+On the web, **Share race times** is on by default. The game stores a random ID locally for each new browser. Existing browsers keep their original ID. When sharing is on, the server associates results with this ID. Other players can see the nickname, car, difficulty and times on this server. The leaderboard never returns the ID to them.
 
 Turn off **Settings → Share race times** to stop sharing new times. **Settings → Browser ID & rankings → Reset browser ID** gives you a fresh identity. Resetting the ID or clearing the site's storage leaves previous records on the server. Changing profile, device or site address creates a different ID. The ID is for casual play and does not authenticate users.
 
@@ -80,6 +80,10 @@ The host stores scores in `data/v2/records.json`. Set `ORBIT_DATA_DIR` to choose
 | Recover | R | Left bumper |
 | Cycle cameras | C | Y |
 | Race menu | Esc | Start |
+
+Choose **Free Drive** (V) on any planet to explore alone without a time limit. You can drive over land and water and rejoin the track. A flying lap begins when you cross the start line. Free Drive best laps save on this device separately from public race times.
+
+On every circuit, pass all nine checkpoints in order and cross the finish line going forward for a lap to count. Follow the yellow arrow and the marker on the minimap. Either fork counts. You can push a rival off the road or get pushed off yourself. Steer back onto the circuit or use **Recover** (R) to return to the course without skipping a checkpoint.
 
 Steer into a corner while holding drift. Release when the meter turns blue to get a burst of speed. Keep off the shoulders and take the inside line. At a split, steer onto your chosen side before the divider. White arrows point to the shorter route. Gold arrows point to the longer one with a boost. **Recover** puts you near the center without advancing your lap.
 

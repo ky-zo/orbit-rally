@@ -1,8 +1,10 @@
+import { ios } from './platform.ts'
 import { cleanName, PAINTS, TRACKS, VEHICLES, clamp, type Profile } from '../shared/data.ts'
 import { restoreCup, type Cup } from './championship.ts'
 import { DIFFICULTIES } from '../shared/race.ts'
 import type { ViewPrefs } from './render/world.ts'
 export interface Preferences extends ViewPrefs {
+  haptics: boolean
   named: boolean
   driver: Profile
   audio: boolean
@@ -17,6 +19,7 @@ export interface Preferences extends ViewPrefs {
   flyover: boolean
   cup?: Cup
   otherCup?: Cup
+  freeBests: Record<number, number>
   bests: Record<number, { lap: number; race: number }>
 }
 
@@ -37,12 +40,12 @@ export function readPrefs(): Preferences {
     typeof n === 'number' && isFinite(n) ? clamp(n, 0, 1) : defaultValue
   const name = cleanName(s.driver?.name)
   return {
-    named: name !== 'Racer' || (s.named === true && s.driver?.name === 'Racer'),
+    haptics: s.haptics !== false,
+    named: ios || name !== 'Racer' || (s.named === true && s.driver?.name === 'Racer'),
     driver: {
       name,
       model: valid(s.driver?.model, VEHICLES.length),
       paint: valid(s.driver?.paint, PAINTS.length),
-      assist: s.driver?.assist !== false,
     },
     quality: s.quality === 'low' || s.quality === 'ultra' ? s.quality : 'auto',
     camera: s.camera === 'closer' || s.camera === 'wide' || s.camera === 'chase' ? s.camera : 'steady',
@@ -51,14 +54,15 @@ export function readPrefs(): Preferences {
     fx: volume(s.fx, 0.644),
     engine: volume(s.engine, 0.4),
     music: volume(s.music, 0.26),
-    solo: !!s.solo,
+    solo: s.solo ?? ios,
     level: typeof s.level === 'number' && Number.isInteger(s.level) && DIFFICULTIES[s.level] ? s.level : 2,
-    shareTimes: s.shareTimes !== false,
+    shareTimes: !ios && s.shareTimes !== false,
     flyover: s.flyover !== false,
     cup: restoreCup(s.cup),
     otherCup: restoreCup(s.otherCup),
     auto: s.auto ?? matchMedia('(any-pointer:coarse)').matches,
     track: valid(s.track, TRACKS.length),
+    freeBests: s.freeBests && typeof s.freeBests === 'object' ? s.freeBests : {},
     bests: s.bests && typeof s.bests === 'object' ? s.bests : {},
   }
 }
