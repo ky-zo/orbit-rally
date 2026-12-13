@@ -24,11 +24,17 @@ jobs:
       - run: ios/prepare.sh
       - name: Archive for distribution
         run: |
+          version="1.0.$GITHUB_RUN_NUMBER"
+          echo "Building Orbit Rally $version ($GITHUB_RUN_NUMBER)"
           xcodebuild -version
           xcodebuild -quiet archive -project ios/OrbitRally.xcodeproj -scheme OrbitRally \
             -destination 'generic/platform=iOS' -configuration Release \
             -archivePath "$RUNNER_TEMP/OrbitRally.xcarchive" \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO
+          app="$RUNNER_TEMP/OrbitRally.xcarchive/Products/Applications/OrbitRally.app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$version"
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "$GITHUB_RUN_NUMBER"
+          cmp ios/Web/index.html "$app/Web/index.html"
           ditto -c -k --keepParent "$RUNNER_TEMP/OrbitRally.xcarchive" OrbitRally.zip
           shasum -a 256 OrbitRally.zip
       - uses: actions/upload-artifact@v4

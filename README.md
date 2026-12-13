@@ -16,7 +16,7 @@ After installing Xcode, XcodeGen and the Node dependencies, run `ios/prepare.sh`
 
 ### Release builds
 
-GitHub Actions runs the tests and creates an unsigned Xcode archive on macOS for changes to the game or iOS app on main. The run number supplies the build number. The signing identity stays in the Mac keychain. The export uses the Orbit Rally App Store provisioning profile for `com.kyzo.orbitrally`.
+GitHub Actions runs the tests and creates an unsigned Xcode archive on macOS for changes to the game or iOS app on main. The workflow run number N sets both the release version 1.0.N and the build number N. For example, run 3 produces 1.0.3 (3) and run 4 produces 1.0.4 (4). Start a fresh workflow run for a new version. Retrying a job retains the original number. The workflow checks both values in the archived app before publishing the artifact. The signing identity stays in the Mac keychain. The export uses the Orbit Rally App Store provisioning profile for `com.kyzo.orbitrally`.
 
 From the repository root, use a successful run ID and its run number. Compare the ZIP checksum with the one in the archive step before signing.
 
