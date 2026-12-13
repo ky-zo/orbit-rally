@@ -7,6 +7,9 @@
   "functions": {
     "api/race.mjs": { "maxDuration": 300, "includeFiles": "build/vercel.mjs" }
   },
+  "redirects": [
+    { "source": "/privacy.html", "destination": "https://orbitrally.kyzo.io/privacy", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/race-socket", "destination": "/api/race" },
     { "source": "/health", "destination": "/api/race" },

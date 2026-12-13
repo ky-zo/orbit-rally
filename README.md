@@ -6,6 +6,31 @@
 
 Six cars, three laps and ten tiny planets. Orbit Rally is an original top-down arcade racer built with TypeScript, Three.js and Web Audio. Enter your nickname, drag a planet to explore it, choose a car in **Garage**, then choose **Race!** for a single race or **Championship** for a five-round cup.
 
+## iPhone
+
+[Support](https://orbitrally.kyzo.io/support) · [Privacy](https://orbitrally.kyzo.io/privacy) · [Listing artwork](store/screenshots) · [Cloud builds](https://github.com/ky-zo/orbit-rally/actions/workflows/ios.yml)
+
+The iOS 17+ app runs the bundled game in WebKit in landscape. Solo racing, Free Drive and championships work offline. Online rooms use the production multiplayer service. Nicknames and personal times stay on the phone. The iOS build uses generic online names, native sharing, optional checkpoint and boost haptics, and pauses local driving when interrupted.
+
+After installing Xcode, XcodeGen and the Node dependencies, run `ios/prepare.sh` and open `ios/OrbitRally.xcodeproj`. Run the script again after editing the web game. A Debug build on an iPhone 17 Pro Max simulator can capture the listing with `tools/capture-ios.sh SIMULATOR_UDID`. Inspect the frames before running `node tools/store-art.mjs build/simulator-shots` with Chrome installed. The race timing varies with simulator speed.
+
+### Release builds
+
+GitHub Actions runs the tests and creates an unsigned Xcode archive on macOS for changes to the game or iOS app on main. The run number supplies the build number. The signing identity stays in the Mac keychain. The export uses the Orbit Rally App Store provisioning profile for `com.kyzo.orbitrally`.
+
+From the repository root, use a successful run ID and its run number. Compare the ZIP checksum with the one in the archive step before signing.
+
+```sh
+gh run download "$RUN_ID" -n "OrbitRally-$RUN_NUMBER" -D "build/cloud-$RUN_NUMBER"
+cd "build/cloud-$RUN_NUMBER"
+shasum -a 256 OrbitRally.zip
+ditto -x -k OrbitRally.zip .
+xcodebuild -exportArchive -archivePath OrbitRally.xcarchive -exportPath export -exportOptionsPlist ../../ios/ExportOptions.plist
+asc builds upload --app 6846683656 --ipa export/OrbitRally.ipa --wait
+```
+
+App Store text and screenshots live in `store/metadata` and `store/screenshots`. The public support site deploys separately from `store/site` with `npm ci` and `npm run deploy`.
+
 ## Run from source
 
 Use Node.js 22.12 or newer. No API keys or cloud accounts are needed for local play.

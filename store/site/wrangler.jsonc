@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "orbit-rally-support",
+  "compatibility_date": "2026-12-13",
+  "assets": { "directory": "./pages" },
+  "routes": [{ "pattern": "orbitrally.kyzo.io", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

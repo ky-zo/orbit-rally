@@ -21,3 +21,4 @@ ios/*.xcodeproj/
 *.p8
 *.p12
 *.mobileprovision
+.wrangler/
