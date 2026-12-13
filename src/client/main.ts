@@ -50,7 +50,9 @@ class Game {
   constructor() {
     shell()
     const p = this.prefs
+    if (ios && window.rallySafeMode) p.quality = 'low'
     this.sound.engineVolume = p.engine
+    if (ios) native('scene')
     this.view = new View($<HTMLCanvasElement>('game'), p.track, p.driver, p)
     this.panels = new Panels(p, this.sound, () => this.dismiss())
     this.input = new Inputs(
@@ -62,7 +64,11 @@ class Game {
     this.setupEvents()
     this.refreshMenu()
     this.syncButtons()
-    requestAnimationFrame((t) => this.frame(t))
+    requestAnimationFrame((t) => {
+      if (ios) native('frame')
+      this.frame(t)
+      if (ios) native('ready')
+    })
     if (!p.named) this.panels.open('welcome')
     else this.enter()
   }
@@ -792,8 +798,14 @@ class Game {
 
 {
   const canvas = $<HTMLCanvasElement>('game')
-  if (canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' }))
-    new Game()
+  const graphics: WebGLContextAttributes = {
+    antialias: !(ios && window.rallySafeMode),
+    alpha: false,
+    powerPreference: ios ? 'default' : 'high-performance',
+  }
+  if (ios) native('graphics')
+  if (canvas.getContext('webgl2', graphics)) new Game()
+  else if (ios) native('graphics-error')
   else {
     $('ui').innerHTML =
       '<div class="unsupported"><img src="/logo.svg" alt="Orbit Rally"><h2 class="title">WebGL 2 is unavailable</h2><p>Turn on hardware acceleration or open this game in another browser.</p></div>'

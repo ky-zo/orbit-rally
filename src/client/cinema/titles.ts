@@ -1,3 +1,4 @@
+import { picture } from '../platform.ts'
 import { TRACKS, clamp, mix, randomStream, smooth } from '../../shared/data.ts'
 import { TAU } from '../render/kit.ts'
 
@@ -239,7 +240,7 @@ export class Titles {
   readonly ctx = this.canvas.getContext('2d')!
   readonly logo = new Image()
   constructor() {
-    this.logo.src = '/logo.svg'
+    this.logo.src = picture('/logo.svg')
   }
   resize(width: number, height: number) {
     this.canvas.width = width

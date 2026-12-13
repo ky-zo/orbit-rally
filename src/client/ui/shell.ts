@@ -1,3 +1,4 @@
+import { picture } from '../platform.ts'
 import { PAINT_NAMES, PAINTS, TRACKS } from '../../shared/data.ts'
 import { icon, type Icon } from './icons.ts'
 
@@ -12,12 +13,12 @@ export const write = (id: string, value: string) => {
 export function btn(action: string, glyph: Icon, title: string, extra = '') {
   return `<button class="round ${extra}" data-action="${action}" title="${title}" aria-label="${title}">${icon(glyph)}</button>`
 }
-export const carPic = (model: number, paint: number) => `/previews/car-${model}-${paint}.webp`
-export const trackPic = (index: number) => `/previews/track-${index}.webp`
+export const carPic = (model: number, paint: number) => picture(`/previews/car-${model}-${paint}.webp`)
+export const trackPic = (index: number) => picture(`/previews/track-${index}.webp`)
 export function shell() {
   $('ui').innerHTML = `
     <section id="menu" aria-label="Race setup">
-      <h1><img src="/logo.svg" class="brand" alt="Orbit Rally" draggable="false"></h1>
+      <h1><img src="${picture('/logo.svg')}" class="brand" alt="Orbit Rally" draggable="false"></h1>
       <nav class="tools" aria-label="Game options">
         ${btn('sound', 'sound', 'Sound (M)')}
         ${btn('help', 'gamepad', 'How to play (H)')}
@@ -54,7 +55,7 @@ export function shell() {
         </nav>
       </div>
       <button class="garage-access" data-action="garage" title="Choose your car (G)">
-        <img id="menu-car" draggable="false" alt="" src="/previews/car-0-0.webp">
+        <img id="menu-car" draggable="false" alt="" src="${carPic(0, 0)}">
         <span class="pill">${icon('garage')} Garage</span>
       </button>
       <div class="racing">
