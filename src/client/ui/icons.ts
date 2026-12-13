@@ -1,4 +1,5 @@
 const symbols = {
+  lock: '<rect x="4" y="10" width="16" height="12" rx="3" fill="currentColor" stroke="none"/><path stroke-width="3" d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   sound:
     '<path fill="currentColor" stroke="none" d="M3 8h4l5.4-4.1c1-.8 2.1-.3 2.1 1.1v14c0 1.4-1.1 1.9-2.1 1.1L7 16H3c-1 0-1.5-.7-1.5-1.5v-5C1.5 8.6 2 8 3 8Z"/><path d="M17.5 8.8a4.6 4.6 0 0 1 0 6.4m2.7-9.6a9.5 9.5 0 0 1 0 12.8"/>',
   mute: '<path fill="currentColor" stroke="none" d="M3 8h4l5.4-4.1c1-.8 2.1-.3 2.1 1.1v14c0 1.4-1.1 1.9-2.1 1.1L7 16H3c-1 0-1.5-.7-1.5-1.5v-5C1.5 8.6 2 8 3 8Z"/><path d="m17.3 9.3 5.3 5.4m0-5.4-5.3 5.4"/>',

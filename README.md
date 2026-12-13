@@ -112,6 +112,10 @@ Choose **Free Drive** (V) on any planet to explore alone without a time limit. Y
 
 On every circuit, pass all nine checkpoints in order and cross the finish line going forward for a lap to count. Follow the yellow arrow and the marker on the minimap. Either fork counts. You can push a rival off the road or get pushed off yourself. Steer back onto the circuit or use **Recover** (R) to return to the course without skipping a checkpoint.
 
+The Comet GT is available from the start. Finish a race or championship round for 100 XP, plus 50 for first, 30 for second or 15 for third. A timed Free Drive lap earns 25 XP. Checkpoint gates extend 4.5 metres beyond each road edge and must be crossed forward in sequence.
+
+The Garage unlocks the Pocket RS at 100 XP, Dune Bug at 250, Bandit V8 at 450, Nova X at 700 and Slipstream at 1,000. XP is local to your device. Earlier saves keep the selected car and saved cup cars, with credit for one finish per track with a recorded race time and one lap per Free Drive record.
+
 Steer into a corner while holding drift. Release when the meter turns blue to get a burst of speed. Keep off the shoulders and take the inside line. At a split, steer onto your chosen side before the divider. White arrows point to the shorter route. Gold arrows point to the longer one with a boost. **Recover** puts you near the center without advancing your lap.
 
 On a touchscreen, automatic acceleration is enabled by default. In the iPhone app, tap or hold either half of the race screen to turn that way. Slide across the middle to change direction. Swipe down and hold to stop. The brake pedal can also reverse. Hold Drift while steering to charge a boost. Disable **Auto-accelerate** in Settings for a separate gas pedal.

@@ -1,9 +1,10 @@
+import { available, restoreProgress, type Progress } from './progression.ts'
 import { ios } from './platform.ts'
 import { cleanName, PAINTS, TRACKS, VEHICLES, clamp, type Profile } from '../shared/data.ts'
 import { restoreCup, type Cup } from './championship.ts'
 import { DIFFICULTIES } from '../shared/race.ts'
 import type { ViewPrefs } from './render/world.ts'
-export interface Preferences extends ViewPrefs {
+export interface Preferences extends ViewPrefs, Progress {
   haptics: boolean
   named: boolean
   practiced: boolean
@@ -40,13 +41,16 @@ export function readPrefs(): Preferences {
   const volume = (n: unknown, defaultValue: number) =>
     typeof n === 'number' && isFinite(n) ? clamp(n, 0, 1) : defaultValue
   const name = cleanName(s.driver?.name)
+  const progress = restoreProgress(s)
+  const model = valid(s.driver?.model, VEHICLES.length)
   return {
+    ...progress,
     haptics: s.haptics !== false,
     practiced: s.practiced === true,
     named: ios || name !== 'Racer' || (s.named === true && s.driver?.name === 'Racer'),
     driver: {
       name,
-      model: valid(s.driver?.model, VEHICLES.length),
+      model: available(progress, model) ? model : 0,
       paint: valid(s.driver?.paint, PAINTS.length),
     },
     quality: s.quality === 'low' || s.quality === 'ultra' ? s.quality : 'auto',

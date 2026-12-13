@@ -114,11 +114,17 @@ export class World {
       const batch = new Batch()
       const arm = this.c.forkAt(at)
       for (const sign of [-1, 1]) {
-        const x = sign * (arm?.outer ?? this.c.gate)
+        const x = sign * this.c.checkpointEdge(at)
         batch.at(this.c.position(at, x), lateral(f, x), f.ahead)
         batch.cylinder('#10264e', [0, 1.4, 0], 0.16, 0.23, 2.8)
         batch.cylinder('#ffdf22', [0, 2.15, 0], 0.18, 0.2, 1.8)
         batch.ball('#fffbd4', [0, 3.12, 0], [0.29, 0.29, 0.29])
+        batch.box('#ffdf22', [sign * 0.84, 2.54, 0], [1.65, 1.04, 0.12])
+        for (let j = 0; j < 3; j++) {
+          const shoulder = sign * (this.c.outer(at) + 0.75 + 1.5 * j)
+          batch.at(this.c.position(at, shoulder, 0.24), lateral(f, shoulder), f.ahead)
+          batch.box('#ffdf22', [0, 0, 0], [1.05, 0.1, 0.39])
+        }
         for (let i = 0; i < 2; i++) {
           const offset = sign * ((arm?.inner ?? 0) + ((i + 0.5) * (arm?.width ?? this.c.gate)) / 2)
           const n = lateral(f, offset)

@@ -1,3 +1,4 @@
+import { available, garage, nextCar } from '../progression.ts'
 import { ios } from '../platform.ts'
 import { cleanName, mod, TRACKS, VEHICLES } from '../../shared/data.ts'
 import { DIFFICULTIES, formatTime } from '../../shared/race.ts'
@@ -110,6 +111,7 @@ export class Panels {
         <p class="tip">${icon('boost')}<span>Hold drift through a turn. Release when the meter turns blue for a speed boost.</span></p>
         <p>Free Drive lets you explore every planet. Cross the start line, then pass each checkpoint in order and finish to clock a lap. Recover returns you to the course.</p>
         ${ios ? '<button class="pill" data-action="practice">Replay driving lesson</button>' : '<p>On touchscreens, auto-accelerate starts on. Use both thumbs to steer and drift.</p>'}
+        <p>Finish races for 100 XP, plus up to 50 XP for a podium. Each timed Free Drive lap earns 25 XP. Unlock cars in the Garage.</p>
         <p>Gamepad controls use the left stick, triggers for gas and brake, and X to drift.</p>
         <button class="primary action" data-action="close"><span>Got it</span></button>`
     } else if (panel === 'settings') {
@@ -202,11 +204,14 @@ export class Panels {
     if (panel === 'friends' && matchMedia('(pointer:fine)').matches) $('room-code').focus()
   }
   save() {
+    if (!available(this.prefs, this.draft.model)) return false
     this.draft.name = cleanName($<HTMLInputElement>('player-name').value)
     this.prefs.driver = { ...this.draft }
+    return true
   }
   cycle(direction: number) {
-    this.draft.model = mod(this.draft.model + direction, VEHICLES.length)
+    const index = garage.findIndex((t) => t.model === this.draft.model)
+    this.draft.model = garage[mod(index + direction, garage.length)].model
     this.showModel()
     this.audio.rev(this.draft.model)
   }
@@ -216,6 +221,20 @@ export class Panels {
     this.studio!.show(model, paint, spin)
     write('model-name', car.name)
     write('model-kind', car.kind)
+    const unlocked = available(this.prefs, model)
+    const goal = unlocked ? nextCar(this.prefs) : garage.find((t) => t.model === model)
+    const xp = this.prefs.xp
+    const button = document.querySelector<HTMLButtonElement>('#garage [data-action="save"]')!
+    button.disabled = !unlocked
+    button.innerHTML = unlocked
+      ? `<span>${icon('check')} Ready</span>`
+      : `<span>${icon('lock')} ${goal!.xp - xp} XP to go</span>`
+    const progress = $('garage-xp')
+    progress.innerHTML = goal
+      ? `<span>${unlocked ? 'Next' : 'Unlock'} · ${VEHICLES[goal.model].name}</span>
+    <b>${xp} / ${goal.xp} XP</b><progress aria-label="Car unlock progress" value="${xp}" max="${goal.xp}"></progress>`
+      : `<span>All cars unlocked</span><b>${xp} XP</b>`
+
     for (const el of document.querySelectorAll<HTMLButtonElement>('.paint')) {
       el.setAttribute('aria-pressed', String(Number(el.dataset.paint) === paint))
     }

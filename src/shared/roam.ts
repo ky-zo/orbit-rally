@@ -49,3 +49,26 @@ export function driveSurface(c: Circuit, v: VehicleState, yawRate: number, dt: n
   v.yaw = Math.atan2(forward.dot(f.ahead.clone().cross(n)), forward.dot(f.ahead))
   v.roam = undefined
 }
+
+// Off-road s is stale. Intersect the actual motion on the sphere with the
+// expected gate's plane, including the tick that leaves or rejoins the road.
+export function surfaceCrossing(
+  c: Circuit,
+  target: number,
+  before: Pick<VehicleState, 's' | 'x' | 'roam'>,
+  car: VehicleState,
+) {
+  const normal = (v: typeof before) =>
+    v.roam ? new Vector3().fromArray(v.roam.normal) : lateral(c.frame(v.s), v.x)
+  const a = normal(before),
+    b = normal(car)
+  const frame = c.frame(target)
+  const from = a.dot(frame.ahead),
+    to = b.dot(frame.ahead)
+  if (from >= 0 || to < 0 || a.distanceToSquared(b) > (3 / RADIUS) ** 2) return
+  const fraction = -from / (to - from)
+  const point = a.lerp(b, fraction)
+  // atan2 distinguishes this gate from its antipode on the far side.
+  const x = RADIUS * Math.atan2(point.dot(frame.right), point.dot(frame.n))
+  return { fraction, x }
+}

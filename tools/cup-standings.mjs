@@ -36,10 +36,24 @@ try {
     assert.equal(await board.locator('.seat').count(), 6)
     assert.equal(await board.locator('.me b').innerText(), String(round * 15))
     assert.equal(await page.locator('.flight-skip').count(), 0)
-    console.log('Standings verified for round', round)
+    const xp = await page.evaluate(() => JSON.parse(localStorage.getItem('orbit-rally.v2')).xp)
+    assert.equal(xp, round * 150)
+    assert.match(await page.locator('.xp-earned').innerText(), /\+150 XP/)
+    console.log('Standings and XP verified for round', round)
     if (round === 1) {
       await click('leave')
       await page.reload()
+      await click('garage')
+      await click('next-car')
+      assert.equal(await page.locator('#model-name').textContent(), 'Pocket RS')
+      assert.ok(await page.locator('#garage [data-action=save]').isEnabled())
+      await click('save')
+      await page.reload()
+      assert.equal(await page.locator('#menu-car').getAttribute('alt'), 'Pocket RS')
+      assert.equal(
+        await page.evaluate(() => JSON.parse(localStorage.getItem('orbit-rally.v2')).cup.driver.model),
+        0,
+      )
       await click('championship')
     }
     if (round < 5) await click('cup-continue')

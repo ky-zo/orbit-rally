@@ -92,7 +92,7 @@ export function cupPanel(p: Preferences, tracks: number[], restart = false) {
   input.onfocus = () => input.select()
 }
 
-export function cupResults(cup: Cup, record: boolean, lap: number) {
+export function cupResults(cup: Cup, record: boolean, lap: number, reward = '') {
   const count = cup.rounds.length,
     finished = count === SERIES_SIZE
   const table = standings(cup)
@@ -115,7 +115,8 @@ export function cupResults(cup: Cup, record: boolean, lap: number) {
     ${finished ? `<div class="champ"><img src="${carPic(winner.profile.model, winner.profile.paint)}" alt="">${icon('trophy')} ${safe(winner.profile.name)} · ${winner.points} pts</div>` : ''}
     <div class="round-clock">
     <b>${TRACKS[cup.tracks[count - 1]].name}${record ? ' · PB' : ''}</b>
-    <span>Race ${time ? formatTime(time) : 'DNF'} · Lap ${formatTime(lap)}</span></div>
+    <span>Race ${time ? formatTime(time) : 'DNF'} · Lap ${formatTime(lap)}</span>
+    ${reward ? `<span class="xp-earned">${safe(reward)}</span>` : ''}</div>
     <strong>Championship standings · ${count}/${SERIES_SIZE}</strong>
     ${standingsList(cup)}
     <div class="postlinks"><button data-action="times">${icon('time')} Top times</button><button data-action="film">${icon('resume')} Watch film</button></div>

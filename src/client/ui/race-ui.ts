@@ -399,7 +399,7 @@ export class RaceUI {
   }
 }
 
-export function results(r: Playback, first: boolean, record: boolean) {
+export function results(r: Playback, first: boolean, record: boolean, reward = '') {
   const order = ranking(r.cars)
   const v = r.cars[r.slot]
   if (first) {
@@ -408,7 +408,7 @@ export function results(r: Playback, first: boolean, record: boolean) {
       <div class="curtain"></div>
       <div class="overlay-panel"><div class="panel finish-panel">
         <h2 class="title">${!v.finished ? 'Time’s up' : n === 1 ? 'Victory!' : place(n) + ' place'}</h2>
-        <p>${TRACKS[r.start.track].name} · ${v.laps.length} of ${LAPS} laps</p>
+        <p>${TRACKS[r.start.track].name} · ${v.laps.length} of ${LAPS} laps${reward ? `<span class="xp-earned">${safe(reward)}</span>` : ''}</p>
         <div class="time-info">
         <span>Race time <strong>${formatTime(v.finished || -1)}</strong></span>
         <span>Fastest lap <strong>${formatTime(Math.min(...v.laps))}</strong></span>

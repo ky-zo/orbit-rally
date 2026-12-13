@@ -2,7 +2,7 @@ import { FIXED, VEHICLES } from '../shared/data.ts'
 import { driveWheels, gridCar, type Controls } from '../shared/race.ts'
 
 export const lessons = ['left', 'right', 'brake', 'drift', 'gates', 'done'] as const
-export const halfGate = 6.5
+export const halfGate = 11
 
 export class DrivingLesson {
   car = { ...gridCar(0), s: 0, x: 0 }
@@ -69,7 +69,13 @@ export class DrivingLesson {
         const a = Math.sin(this.gate.yaw),
           b = Math.cos(this.gate.yaw)
         const distance = x * a + s * b
-        if (distance >= 0 && distance < dx * a + ds * b && Math.abs(x * b - s * a) <= halfGate) {
+        const step = dx * a + ds * b
+        const across = x * b - s * a
+        if (
+          distance >= 0 &&
+          distance < step &&
+          Math.abs(across - ((dx * b - ds * a) * distance) / step) <= halfGate
+        ) {
           this.passed++
           this.gate = undefined
           if (this.passed === 2) this.step++

@@ -35,7 +35,7 @@ for (const [i, track] of TRACKS.entries()) {
       const arm = c.forkAt(at)
       Object.assign(car, {
         s: at + (reverse ? 0.1 : -0.1),
-        x: miss ? c.outer(at) + 0.7 : (arm?.center ?? 0),
+        x: miss ? c.checkpointEdge(at) + 0.7 : (arm?.center ?? 0),
         speed: reverse ? -8 : 18,
         yaw: 0,
       })
@@ -45,6 +45,7 @@ for (const [i, track] of TRACKS.entries()) {
     cross(2)
     cross(1, true)
     cross(1, false, true)
+    car.roam = undefined
     cross(10)
     assert.equal(car.checkpoint, 1)
     assert.equal(car.laps.length, 0)
@@ -55,6 +56,32 @@ for (const [i, track] of TRACKS.entries()) {
     heat.tick = 240 / FIXED
     heat.step()
     assert.equal(heat.done, false)
+  })
+  test(track.name + ' counts both shoulders and rejects misses on every gate', () => {
+    for (const [index, at] of c.checkpoints.entries())
+      for (const side of [-1, 1]) {
+        for (const [delta, reverse, pass] of [
+          [-0.3, false, true],
+          [0.3, false, false],
+          [-0.3, true, false],
+        ] as const) {
+          const heat = new Heat(c, [player], 0, 2, true)
+          const v = heat.cars[0]
+          Object.assign(v, {
+            s: at + (reverse ? 0.04 : -0.04),
+            x: side * (c.checkpointEdge(at) + delta),
+            speed: reverse ? -8 : 22,
+            checkpoint: index,
+          })
+          leaveRoad(c, v)
+          heat.step()
+          assert.equal(
+            v.checkpoint,
+            pass ? (index === 10 ? 1 : index + 1) : index,
+            'gate ' + index + ' side ' + side + ' delta ' + delta + ' reverse ' + reverse,
+          )
+        }
+      }
   })
   test(track.name + ' lets a driver leave, explore and recover without scoring', () => {
     const heat = new Heat(c, [player], 0, 2, true)

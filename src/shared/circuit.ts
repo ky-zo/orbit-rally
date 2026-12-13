@@ -294,6 +294,10 @@ export class Circuit {
   outer(s: number) {
     return this.forkAt(s)?.outer ?? this.gate
   }
+  // Extend timing across the shoulders without changing the road or its grip.
+  checkpointEdge(s: number) {
+    return this.outer(s) + 4.5
+  }
   onBoost(s: number, offset: number) {
     const arm = this.forkAt(s)
     if (arm)

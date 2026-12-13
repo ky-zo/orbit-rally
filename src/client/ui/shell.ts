@@ -98,6 +98,7 @@ export function shell() {
             </div>
             <h3 id="model-name" class="title"></h3>
             <p id="model-kind"></p>
+            <div id="garage-xp" aria-live="polite"></div>
             <div id="colors">
               ${PAINTS.map((p, i) => `<button class="paint" style="--paint:${p}" title="${PAINT_NAMES[i]}" aria-label="${PAINT_NAMES[i]}" data-paint="${i}">${icon('check')}</button>`).join('')}
             </div>

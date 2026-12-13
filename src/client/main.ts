@@ -1,3 +1,4 @@
+import { awardXP, finishXP, lapXP } from './progression.ts'
 import { ios, native, raceHost } from './platform.ts'
 import { routePreview, locations } from './ui/gp.ts'
 import './ui/base.css'
@@ -9,7 +10,7 @@ import { cupPanel, cupResults, selectDifficulty, TopTimes } from './ui/competiti
 import { seriesTracks, startCup, finishRound } from './championship.ts'
 import { driverKey, forgetDriver } from './identity.ts'
 import { SERIES_SIZE, TRACKS, VEHICLES, PAINTS, nickname, mod } from '../shared/data.ts'
-import { IDLE, type Controls } from '../shared/race.ts'
+import { IDLE, ranking, type Controls } from '../shared/race.ts'
 import { validRoom, type Event as NetEvent, type Lobby, type Mode } from '../shared/protocol.ts'
 import { readPrefs, persist } from './profile.ts'
 import { AudioBus } from './audio.ts'
@@ -592,7 +593,7 @@ class Game {
         break
       case 'save':
         if (!this.readName('player-name')) return
-        this.panels.save()
+        if (!this.panels.save()) return
         persist(p)
         this.dismiss()
         this.refreshMenu()
@@ -746,6 +747,7 @@ class Game {
     const v = r.cars[r.slot]
     this.sound.stop()
     this.dismiss()
+    const reward = v.finished ? awardXP(this.prefs, finishXP(ranking(r.cars).indexOf(r.slot) + 1)) : ''
     if (v.finished) {
       const best = this.prefs.bests[r.c.index]
       const lap = Math.min(...v.laps)
@@ -769,9 +771,9 @@ class Game {
       )
         persist(this.prefs)
       this.lastResultsCheck = -1
-      cupResults(cup, this.record, Math.min(...v.laps))
+      cupResults(cup, this.record, Math.min(...v.laps), reward)
     } else {
-      results(r, true, this.record)
+      results(r, true, this.record, reward)
       this.lastResultsCheck = performance.now()
     }
     if (v.finished && this.prefs.motion) {
@@ -805,6 +807,7 @@ class Game {
           else if (me.checkpoint !== gate) native('checkpoint')
         }
         if (r.start.freeDrive && r.cars[r.slot].laps.length > laps) {
+          this.toast(awardXP(this.prefs, lapXP))
           const best = this.prefs.freeBests
           best[r.c.index] = Math.min(best[r.c.index] ?? Infinity, r.cars[r.slot].laps.at(-1)!)
           persist(this.prefs)

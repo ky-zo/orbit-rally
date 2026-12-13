@@ -8,7 +8,7 @@ const scenes = [
   ['grand-prix', 'TEN TINY', 'WORLDS', '#b24bef', '#23158a'],
   ['free-drive', 'DRIVE', 'ANYWHERE', '#4457f6', '#14095a'],
   ['championship', 'BUILD', 'YOUR CUP', '#ff783b', '#bc1140'],
-  ['garage', 'PICK', 'YOUR RIDE', '#15dab8', '#065a94'],
+  ['garage', 'EARN XP', 'UNLOCK CARS', '#15dab8', '#065a94'],
   ['monaco', 'RACE', 'OFFLINE', '#28c1ff', '#2341b8'],
 ]
 const url = async (file, type = 'image/png') =>

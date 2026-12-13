@@ -11,7 +11,7 @@ import {
   smooth,
   type Driver,
 } from './data.ts'
-import { driveSurface, leaveRoad, type SurfacePose } from './roam.ts'
+import { driveSurface, leaveRoad, surfaceCrossing, type SurfacePose } from './roam.ts'
 import { circleDiff, type Circuit } from './circuit.ts'
 
 export interface Controls {
@@ -619,7 +619,7 @@ export class Heat {
     if (this.done) return
     this.tick++
     if (this.clock <= 0) return
-    const last = this.cars.map((x) => (x.roam ? NaN : x.s))
+    const last = this.cars.map(({ s, x, roam, recovery }) => ({ s, x, roam, recovery }))
     for (let i = 0; i < this.cars.length; i++) {
       const driver = this.drivers[i],
         v = this.cars[i]
@@ -637,11 +637,23 @@ export class Heat {
       // credit. A reattachment to a different road cannot trigger a gate.
       const gates = this.c.checkpoints
       const target = v.laps.length * this.c.length + gates[v.checkpoint]
-      const distance = circleDiff(target - last[i], this.c.length)
-      const step = v.s - last[i]
-      if (v.roam || !(distance > 0 && distance <= step && step <= 3)) continue
+      const before = last[i]
+      if (v.recovery > before.recovery) continue
+      let fraction: number, x: number
+      if (v.roam || before.roam) {
+        const crossing = surfaceCrossing(this.c, target, before, v)
+        if (!crossing) continue
+        fraction = crossing.fraction
+        x = crossing.x
+      } else {
+        const distance = circleDiff(target - before.s, this.c.length)
+        const step = v.s - before.s
+        if (!(distance > 0 && distance <= step && step <= 3)) continue
+        fraction = distance / step
+        x = mix(before.x, v.x, fraction)
+      }
       const arm = this.c.forkAt(target)
-      if (Math.abs(v.x) > (arm?.outer ?? this.c.gate) || (arm && Math.abs(v.x) < arm.inner)) {
+      if (Math.abs(x) > this.c.checkpointEdge(target) || (arm && Math.abs(x) < arm.inner)) {
         if (this.drivers[i].bot) {
           v.s = target - 2
           v.x = arm ? Math.sign(v.x) * arm.center : 0
@@ -651,9 +663,9 @@ export class Heat {
         }
         continue
       }
-      const cross = this.clock - FIXED * (1 - distance / step)
+      const cross = this.clock - FIXED * (1 - fraction)
       // Rebase after a missed gate followed by another circuit.
-      v.s = target + (step - distance)
+      if (!v.roam) v.s = target + circleDiff(v.s - target, this.c.length)
       if (v.checkpoint === 0 && this.freeDrive) v.time = cross
       if (v.checkpoint < gates.length - 1) {
         v.checkpoint++
