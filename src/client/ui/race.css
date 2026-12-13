@@ -913,119 +913,90 @@
   }
 }
 
-.thumb-guide {
+#steering-surface.drifting {
+  --drift-edge: right;
+  background: linear-gradient(to var(--drift-edge), #37eaffaa, transparent 10%);
+}
+#steering-surface.drifting[data-turn='right'] {
+  --drift-edge: left;
+}
+#drag-guide {
   display: none;
   position: absolute;
-  align-items: center;
-  gap: 0.44em;
-  padding: 0.44em 0.85em 0.44em 0.44em;
-  white-space: nowrap;
-  background: var(--dark);
-  color: white;
-  border: var(--line) solid white;
-  border-radius: 4em;
-  box-shadow: var(--depth);
-  font: 400 clamp(14px, 4vmin, 24px) var(--font);
-  text-transform: uppercase;
-}
-.thumb-guide b {
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  width: 1.65em;
-  height: 1.65em;
+  left: 13%;
+  top: 61%;
+  width: 19%;
+  height: 12vmin;
+  border: var(--line) solid var(--ink);
+  border-radius: 8vmin;
   background: var(--banana);
-  color: var(--dark);
+  color: var(--ink);
+  box-shadow: var(--depth);
+  align-items: center;
+  padding-left: 1vmin;
+  pointer-events: none;
 }
-#lesson[data-stage='drift']:not([data-cue='speed']) .thumb-guide {
+#drag-guide .icon {
+  width: 9vmin;
+  height: 9vmin;
+}
+#drag-guide i {
+  position: absolute;
+  right: 1vmin;
+  width: 9vmin;
+  height: 9vmin;
+  background: white;
+  border: var(--line) solid var(--ink);
+  border-radius: 50%;
+}
+#lesson:is([data-cue='start'], [data-cue='drag-left'], [data-cue='drag-right']) #drag-guide {
   display: flex;
 }
-#left-guide {
-  left: var(--safe-l);
-  bottom: calc(var(--safe-b) + 3vmin);
+#lesson[data-cue='drag-right'] #drag-guide {
+  left: auto;
+  right: 13%;
+  transform: scaleX(-1);
 }
-#drift-guide {
-  bottom: calc(100% + 1.25em);
-  right: 0;
+@media (prefers-reduced-motion: no-preference) {
+  #drag-guide i {
+    animation: drag-left 1.5s ease-in-out infinite;
+  }
 }
-#lesson[data-stage='drift'] .brake {
-  display: none;
+@keyframes drag-left {
+  0%,
+  20% {
+    right: 1vmin;
+  }
+  72%,
+  88% {
+    right: calc(100% - 19vmin);
+    opacity: 1;
+  }
+  95% {
+    right: calc(100% - 19vmin);
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
 }
-#lesson[data-stage='drift'] .drift {
-  background: linear-gradient(to right, #40eaff var(--charge, 0%), var(--banana) 0);
-  outline: var(--line) solid white;
-  outline-offset: 2px;
-}
-#lesson[data-cue='steer'] #drift-guide {
-  display: none;
-}
-#lesson[data-cue='steer'] .drift {
-  opacity: 0.6;
-}
-#lesson.steering #left-guide,
-#lesson.drifting #drift-guide {
-  border-color: #56ffd1;
-}
-#lesson.steering #left-guide b,
-#lesson.drifting #drift-guide b {
-  background: #56ffd1;
-}
-#lesson[data-cue='add-drift'] #drift-guide::after {
+#lesson[data-cue='hold'] .coach::after {
   content: '';
-  position: absolute;
-  bottom: -0.65em;
-  right: 1.28em;
-  border-inline: 0.6em solid transparent;
-  border-top: 0.62em solid var(--banana);
-}
-#lesson[data-cue='hold'] #drift-guide::after {
-  content: '';
-  position: absolute;
-  left: 8%;
-  bottom: -0.72em;
-  width: 84%;
+  display: block;
+  margin-top: 0.55em;
   height: 0.44em;
   border-radius: 1em;
-  background: linear-gradient(to right, #47ecff var(--charge), var(--dark) 0);
-  box-shadow: 0 0 0 2px var(--ink);
+  background: linear-gradient(to right, #47ecff var(--charge, 0%), #ffffff40 0);
 }
-#lesson[data-cue='release'] :is(.thumb-guide, .coach) {
+#lesson[data-cue='release'] .coach {
   background: #43eaff;
   color: var(--ink);
-  border-color: var(--ink);
 }
 #lesson[data-cue='release'] .coach strong {
   color: var(--ink);
 }
 #lesson[data-stage='gates'] .coach {
   font-size: clamp(11px, 3vmin, 20px);
-}
-@media (prefers-reduced-motion: no-preference) {
-  #lesson:is([data-cue='steer'], [data-cue='add-steer']) #left-guide,
-  #lesson[data-cue='add-drift'] .drift {
-    animation: guide-pulse 0.85s ease-out infinite;
-  }
-}
-@keyframes guide-pulse {
-  from {
-    box-shadow:
-      var(--depth),
-      0 0 0 0 #ffdd20;
-  }
-  to {
-    box-shadow:
-      var(--depth),
-      0 0 0 0.9em #ffdd2000;
-  }
-}
-/* Tapping the instruction above Drift should hold the pedal too. */
-#lesson[data-cue='add-drift'] .drift::before {
-  content: '';
-  position: absolute;
-  bottom: 100%;
-  right: 0;
-  height: 4.5em;
-  width: 9.2em;
 }
 
 @media (max-aspect-ratio: 2/1) {

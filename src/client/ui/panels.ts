@@ -108,9 +108,9 @@ export class Panels {
           .join('')}
         </div>`
         }
-        <p class="tip">${icon('boost')}<span>Hold drift through a turn. Release when the meter turns blue for a speed boost.</span></p>
+        <p class="tip">${icon('boost')}<span>${ios ? 'Touch the left side and drag left to drift. On the right, drag right. Lift your thumb' : 'Hold drift through a turn. Release'} when the meter turns blue for a speed boost.</span></p>
         <p>Free Drive lets you explore every planet. Cross the start line, then pass each checkpoint in order and finish to clock a lap. Recover returns you to the course.</p>
-        ${ios ? '<button class="pill" data-action="practice">Replay driving lesson</button>' : '<p>On touchscreens, auto-accelerate starts on. Use both thumbs to steer and drift.</p>'}
+        ${ios ? '<button class="pill" data-action="practice">Replay driving lesson</button>' : '<p>On touchscreens, auto-accelerate starts on. Tap either side to steer. Drag toward that edge to drift.</p>'}
         <p>Finish races for 100 XP, plus up to 50 XP for a podium. Each timed Free Drive lap earns 25 XP. Unlock cars in the Garage.</p>
         <p>Gamepad controls use the left stick, triggers for gas and brake, and X to drift.</p>
         <button class="primary action" data-action="close"><span>Got it</span></button>`

@@ -45,7 +45,7 @@ export class DrivingLesson {
     const car = this.car
     const spec = VEHICLES[this.model]
     car.boost = Math.max(0, car.boost - FIXED)
-    // Let beginners hold Drift early while accelerating away from the stop.
+    // Allow a drag while accelerating away from the stop.
     const pedals =
       input.drift && (car.speed <= 10 || (this.stage === 'drift' && !input.steer))
         ? { ...input, drift: false }
@@ -71,7 +71,10 @@ export class DrivingLesson {
         break
       }
       case 'brake':
-        if (input.stop && car.speed === 0) this.step++
+        if (input.stop && car.speed === 0) {
+          car.boost = 0
+          this.step++
+        }
         break
       case 'drift':
         if (car.boost > 0) this.drifted = true
@@ -106,12 +109,12 @@ export class DrivingLesson {
   }
   get driftCue() {
     if (this.stage !== 'drift') return ''
-    if (this.drifted) return this.input.drift ? 'lift-drift' : 'lift-steer'
-    if (this.input.brake || this.car.speed <= 10) return 'speed'
+    if (this.drifted) return 'straighten'
+    if (this.input.brake) return 'speed'
     if (this.car.charge >= 0.62) return 'release'
     if (this.input.steer && this.input.drift) return 'hold'
-    if (this.input.drift) return 'add-steer'
-    return this.input.steer ? 'add-drift' : 'steer'
+    if (this.input.steer) return this.input.steer < 0 ? 'drag-left' : 'drag-right'
+    return 'start'
   }
   get hint() {
     switch (this.stage) {
@@ -127,21 +130,19 @@ export class DrivingLesson {
       case 'drift':
         switch (this.driftCue) {
           case 'speed':
-            return ['Pick up speed', 'Lift your fingers to accelerate']
-          case 'add-drift':
-            return ['Keep turning', 'Hold Drift with your other thumb']
-          case 'add-steer':
-            return ['Keep holding Drift', 'Hold the left side with your left thumb']
+            return ['Let go', 'Lift your thumb to accelerate']
+          case 'drag-left':
+            return ['Drag left', 'Slide your thumb toward the left edge']
+          case 'drag-right':
+            return ['Drag right', 'Slide your thumb toward the right edge']
           case 'hold':
-            return ['Keep both pressed', 'Wait for the blue release cue']
+            return ['Keep holding', 'Lift your thumb when this turns blue']
           case 'release':
-            return ['Lift both thumbs!', 'Release now for a speed boost']
-          case 'lift-steer':
-            return ['Boost!', 'Lift your steering thumb to straighten up']
-          case 'lift-drift':
-            return ['Boost!', 'Let go of Drift to straighten up']
+            return ['Lift your thumb!', 'Release now for a speed boost']
+          case 'straighten':
+            return ['Boost!', 'Let go to straighten up']
           default:
-            return ['Start a drift', 'Hold the left side with your left thumb']
+            return ['Start a drift', 'Tap the left side and drag left']
         }
       case 'gates':
         if (this.car.boost > 0 && !this.passed) return ['Boost!', 'Aim for the yellow flags']

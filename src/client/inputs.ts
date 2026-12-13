@@ -16,9 +16,13 @@ const keys = new Set([
 export class Inputs {
   private pressed = new Set<string>()
   private pointers = new Map<number, string>()
-  private turns = new Map<number, { x: number; y: number; direction: number; braking: boolean }>()
+  private turns = new Map<
+    number,
+    { x: number; y: number; direction: number; braking: boolean; drifting: boolean; crossed: boolean }
+  >()
   private brakeUntil = 0
   private braking = false
+  private drifting = false
   private turn = 0
   private pendingTap = 0
   private controllerKeys = new Set<number>()
@@ -92,25 +96,42 @@ export class Inputs {
     const direction = e.clientX < innerWidth / 2 ? -1 : 1
     const finger = this.turns.get(e.pointerId)
     if (!finger) {
-      this.turns.set(e.pointerId, { x: e.clientX, y: e.clientY, direction, braking: false })
+      this.turns.set(e.pointerId, {
+        x: e.clientX,
+        y: e.clientY,
+        direction,
+        braking: false,
+        drifting: false,
+        crossed: false,
+      })
     } else {
       if (finger.braking) return
+      const dx = e.clientX - finger.x
       const dy = e.clientY - finger.y
-      if (dy >= 28 && dy > Math.abs(e.clientX - finger.x) * 1.2) {
+      if (finger.direction !== direction) {
+        // Sliding across the middle is a steering change, even on a long swipe.
+        finger.direction = direction
+        finger.crossed = true
+        finger.drifting = false
+        finger.x = e.clientX
+        finger.y = e.clientY
+      } else if (finger.drifting) {
+        // Keep the drift engaged until lift, even if the thumb moves back a little.
+        return
+      } else if (dy >= 28 && dy > Math.abs(dx) * 1.2) {
         finger.braking = true
         // Even a short flick gets a useful burst of braking.
         this.brakeUntil = performance.now() + 380
         this.pendingTap = 0
         this.updateTurn()
         return
+      } else if (!finger.crossed && direction * dx >= 22 && Math.abs(dx) > Math.abs(dy)) {
+        finger.drifting = true
+      } else {
+        if (e.clientY < finger.y) finger.y = e.clientY
+        if (direction * dx < 0) finger.x = e.clientX
+        return
       }
-      // A side change starts a fresh swipe, even without lifting the thumb.
-      if (finger.direction !== direction || e.clientY < finger.y || Math.abs(e.clientX - finger.x) > 40) {
-        finger.x = e.clientX
-        finger.y = e.clientY
-      }
-      if (finger.direction === direction) return
-      finger.direction = direction
     }
     this.updateTurn()
     // A quick tap can start and end between animation frames.
@@ -120,14 +141,19 @@ export class Inputs {
     // A braking finger leaves the other thumb free to steer.
     this.turn = 0
     this.braking = false
+    this.drifting = false
     for (const finger of this.turns.values()) {
       if (finger.braking) this.braking = true
-      else this.turn = finger.direction
+      else {
+        this.turn = finger.direction
+        this.drifting = finger.drifting
+      }
     }
     const surface = document.getElementById('steering-surface')
     if (surface) {
       surface.dataset.turn = this.turn < 0 ? 'left' : this.turn > 0 ? 'right' : ''
       surface.classList.toggle('braking', this.braking)
+      surface.classList.toggle('drifting', this.drifting)
     }
   }
   clear() {
@@ -174,7 +200,7 @@ export class Inputs {
       brake,
       ...(stop ? { stop: true } : {}),
       gas: stop ? 0 : Math.max(Number(has('ArrowUp', 'KeyW') || (auto && !brake)), b(7), b(0)),
-      drift: has('Space') || b(2) > 0.5 || b(5) > 0.5,
+      drift: this.drifting || has('Space') || b(2) > 0.5 || b(5) > 0.5,
       reset: has('KeyR') || b(4) > 0.5,
     }
   }

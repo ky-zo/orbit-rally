@@ -205,7 +205,7 @@ function touchControls(auto: boolean) {
       <button class="pedal" aria-label="Steer right" data-drive="ArrowRight">${icon('right')}</button></div>`
   return `${arrows}<div class="touch-group pedals">
       <button class="pedal brake" data-drive="ArrowDown" aria-label="Brake">${icon('brake')}</button>
-      <button class="pedal drift" data-drive="Space">Drift</button>
+      ${ios ? '' : '<button class="pedal drift" data-drive="Space">Drift</button>'}
       ${auto ? '' : `<button class="pedal throttle" data-drive="ArrowUp">Gas</button>`}
     </div>`
 }
@@ -223,7 +223,7 @@ export class RaceUI {
     auto: boolean,
   ) {
     $('race-ui').innerHTML = `
-      ${ios ? '<div id="steering-surface" aria-hidden="true"></div>' : ''}
+      <div id="steering-surface" aria-hidden="true"></div>
       ${r.start.freeDrive ? '<div class="standing free-best"><span>Best lap</span><b id="free-best"></b></div>' : ''}
       <div class="standing" ${r.start.freeDrive ? 'hidden' : ''}>
         <div class="sticker" id="place"></div>
@@ -270,10 +270,11 @@ export class RaceUI {
     this.manualPedals = on && !auto
     $('race-ui').classList.toggle('touch', on)
     show('touch-inputs', on)
+    show('steering-surface', on || ios)
     $('drive-tip').innerHTML = on
       ? ios
         ? auto
-          ? 'Tap or hold either side to steer'
+          ? 'Tap to steer · Drag outward to drift'
           : 'Hold Gas · Tap either side to steer'
         : auto
           ? 'Auto-accelerate on'

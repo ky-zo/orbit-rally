@@ -55,14 +55,14 @@ try {
       await touch('touchEnd')
       const cue = (name) =>
         page.locator('#lesson[data-cue="' + name + '"]').waitFor({ state: 'attached', timeout: 6000 })
-      await cue('steer')
-      const box = await page.locator('#lesson .drift').boundingBox()
+      await cue('start')
+      assert.equal(await page.locator('#lesson .drift').count(), 0)
       await touch('touchStart', left)
-      await cue('add-drift')
-      await touch('touchStart', left, { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 })
+      await cue('drag-left')
+      await touch('touchMove', { ...left, x: 62, y: 169 })
       await cue('hold')
       await cue('release')
-      assert.equal(await page.locator('#lesson-title').textContent(), 'Lift both thumbs!')
+      assert.equal(await page.locator('#lesson-title').textContent(), 'Lift your thumb!')
       await touch('touchEnd')
       await stage('gates')
       await page.getByText('Tap left to aim between the flags').waitFor({ timeout: 6000 })
@@ -107,7 +107,33 @@ try {
     assert.equal(await turn(), 'right')
     await touch('touchCancel')
     assert.equal(await turn(), '')
-    for (const pedal of ['.brake', '.drift']) {
+    assert.equal(await page.locator('#touch-inputs .drift').count(), 0)
+    const drifting = () => surface.evaluate((el) => el.classList.contains('drifting'))
+    for (const [point, sign] of [
+      [left, -1],
+      [right, 1],
+    ]) {
+      await touch('touchStart', point)
+      await touch('touchMove', { ...point, x: point.x + sign * 8 })
+      assert.equal(await drifting(), false)
+      await touch('touchMove', { ...point, x: point.x + sign * 36 })
+      assert.equal(await drifting(), true)
+      assert.equal(await turn(), sign < 0 ? 'left' : 'right')
+      await touch('touchMove', point)
+      assert.equal(await drifting(), true)
+      await touch(sign < 0 ? 'touchCancel' : 'touchEnd')
+      assert.equal(await drifting(), false)
+      assert.equal(await turn(), '')
+    }
+    await touch('touchStart', left)
+    await touch('touchMove', { ...left, x: left.x + 55 })
+    assert.equal(await drifting(), false)
+    await touch('touchMove', right)
+    await touch('touchMove', { ...right, x: right.x + 45 })
+    assert.equal(await drifting(), false)
+    await touch('touchEnd')
+    {
+      const pedal = '.brake'
       const button = page.locator('#touch-inputs ' + pedal)
       const box = await button.boundingBox()
       const point = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 }
@@ -122,6 +148,7 @@ try {
     await touch('touchStart', left)
     await touch('touchMove', { ...left, y: 270 })
     assert.match(await surface.getAttribute('class'), /braking/)
+    assert.equal(await drifting(), false)
     assert.equal(await turn(), '')
     await touch('touchStart', { ...left, y: 270 }, { ...right, id: 2 })
     assert.equal(await turn(), 'right')

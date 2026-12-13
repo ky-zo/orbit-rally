@@ -420,7 +420,7 @@ export class View {
     const step = 1 - Math.exp(-dt * (clock < -0.5 ? 3.92 : mode === 'chase' ? 11 : 7.5))
     group.quaternion.slerp(face, step * (0.075 + 0.925 * smooth(-3.45, -2.98, clock)))
     group.position.lerp(this.target.set(0, mode === 'chase' ? 3.07 : 0, 0), step)
-    const base = mode === 'wide' ? 0.794 : mode === 'closer' ? 1.52 : mode === 'chase' ? 1.16 : 1.245
+    const base = mode === 'wide' ? 0.794 : mode === 'closer' ? 1.52 : mode === 'chase' ? 1.16 : 1.09
     const target = Math.min(base, base * this.camera.aspect * (this.camera.aspect < 0.85 ? 1.49 : 1.276))
     const cue = this.prefs.motion && mode !== 'wide' ? panorama(c, v.s) : 0
     this.pullback = mix(this.pullback, cue, 1 - Math.exp(-dt * 3.84))

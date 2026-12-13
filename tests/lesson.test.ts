@@ -58,29 +58,28 @@ test('A missed checkpoint resets ahead without counting as a pass', () => {
   assert.equal(lesson.passed, 1)
 })
 
-test('Drift instructions follow the actual thumbs, including pressing Drift first', () => {
-  for (const first of [left, { ...gas, drift: true }]) {
+for (const side of [left, right]) {
+  const direction = side.steer < 0 ? 'left' : 'right'
+  test('One-thumb ' + direction + ' drift teaches drag, hold, retry and release', () => {
     const lesson = new DrivingLesson(0)
     lesson.started = true
     lesson.step = 3
     lesson.car.speed = 14
     lesson.tick(gas)
-    assert.equal(lesson.driftCue, 'steer')
-    for (let i = 0; i < 120; i++) lesson.tick(first)
-    assert.equal(lesson.driftCue, first.drift ? 'add-steer' : 'add-drift')
-    lesson.tick({ ...left, drift: true })
+    assert.equal(lesson.driftCue, 'start')
+    for (let i = 0; i < 45; i++) lesson.tick(side)
+    assert.equal(lesson.driftCue, 'drag-' + direction)
+    lesson.tick({ ...side, drift: true })
     assert.equal(lesson.driftCue, 'hold')
     lesson.tick(gas)
-    assert.equal(lesson.driftCue, 'steer')
-    for (let i = 0; i < 66; i++) lesson.tick({ ...left, drift: true })
+    assert.equal(lesson.driftCue, 'start')
+    for (let i = 0; i < 66; i++) lesson.tick({ ...side, drift: true })
     assert.equal(lesson.driftCue, 'release')
-    lesson.tick(first)
-    assert.equal(lesson.driftCue, first.drift ? 'lift-drift' : 'lift-steer')
     lesson.tick(gas)
     assert.equal(lesson.stage, 'gates')
     assert.ok(lesson.car.boost > 0)
-  }
-})
+  })
+}
 
 test('Practice car circles the planet and remains on the sphere', () => {
   const lesson = new DrivingLesson(0)

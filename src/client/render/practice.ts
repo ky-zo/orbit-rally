@@ -38,7 +38,7 @@ export class Practice {
   private mark = new Matrix4()
   private axle = new Matrix4()
   private flames
-  private tilt = new Quaternion().setFromAxisAngle(X, Math.PI / 2 + 0.13)
+  private tilt = new Quaternion().setFromAxisAngle(X, Math.PI / 2 + 0.19)
   private sun = lightScene(this.scene, 1024).sun
   private facing = 0
   private last = 0
@@ -69,7 +69,7 @@ export class Practice {
     this.car.add(this.flames)
     this.planet.add(this.gate, this.skid)
     this.scene.add(this.car, this.planet)
-    this.camera.position.z = 76
+    this.camera.position.z = 89
     $('race-ui').classList.add('touch')
     $('race-ui').innerHTML = `
       <div id="steering-surface" aria-hidden="true"></div>
@@ -81,15 +81,8 @@ export class Practice {
         </div>
         <button class="pill" data-action="end-lesson" id="skip-lesson">Skip</button>
         <div id="gesture">${icon('back')}</div>
-        <div id="left-guide" class="thumb-guide"><b id="steer-state"></b><span id="steer-guide"></span></div>
+        <div id="drag-guide" aria-hidden="true">${icon('back')}<i></i></div>
         <div id="practice-speed" class="sticker"><span id="practice-kmh"></span> km/h</div>
-        <div class="touch-group pedals">
-          <button class="pedal brake" data-drive="ArrowDown" aria-label="Brake">${icon('brake')}</button>
-          <div class="drift-target">
-            <div id="drift-guide" class="thumb-guide"><b id="drift-state"></b><span id="drift-label"></span></div>
-            <button class="pedal drift" data-drive="Space">Drift</button>
-          </div>
-        </div>
         <button class="action primary" data-action="end-lesson" id="lesson-finish" hidden><span>${icon('flag')} Pick a track</span></button>
       </div>`
     // WebKit may suppress a synthetic click just after a held steering gesture.
@@ -116,7 +109,7 @@ export class Practice {
     const dt = this.last ? Math.min((now - this.last) / 1000, 0.08) : 0
     this.last = now
     const l = this.lesson
-    // Give the player time to place a second thumb and read the release cue.
+    // Slow the turn while the player starts the drag or reads the release cue.
     const slow = l.stage === 'drift' && input.steer && (!input.drift || l.driftCue === 'release')
     this.accumulated += dt * (slow ? 0.27 : 1)
     const step = l.step,
@@ -183,21 +176,7 @@ export class Practice {
     }
     const cue = l.driftCue
     if (lesson.dataset.cue !== cue) lesson.dataset.cue = cue
-    if (cue) {
-      const release = cue === 'release' || cue.startsWith('lift-')
-      const steering = !!input.steer
-      const drift = input.drift
-      lesson.classList.toggle('steering', steering)
-      lesson.classList.toggle('drifting', drift)
-      write('steer-state', steering ? '✓' : '1')
-      write(
-        'steer-guide',
-        release ? (steering ? 'Lift thumb' : 'Done') : steering ? 'Keep holding' : 'Hold here',
-      )
-      write('drift-state', drift ? '✓' : '2')
-      write('drift-label', release ? (drift ? 'Lift thumb' : 'Done') : drift ? 'Keep holding' : 'Hold Drift')
-      lesson.style.setProperty('--charge', Math.min(100, (car.charge / 0.62) * 100) + '%')
-    }
+    if (cue === 'hold') lesson.style.setProperty('--charge', Math.min(100, (car.charge / 0.62) * 100) + '%')
   }
   dispose() {
     this.view.scene.add(this.view.skyProps.group)
