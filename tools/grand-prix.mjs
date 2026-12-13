@@ -1,0 +1,87 @@
+import { openBrowser } from './browser.mjs'
+import { mkdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+
+const base = process.env.BASE || 'http://127.0.0.1:5187/'
+const out = process.env.OUTPUT || 'test-results'
+mkdirSync(out, { recursive: true })
+const browser = await openBrowser()
+const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })
+const errors = []
+p.on('pageerror', (e) => errors.push(e.message))
+p.on('console', (m) => {
+  if (m.type() === 'error') errors.push(m.text().slice(0, 400))
+})
+const click = (action) =>
+  p
+    .locator('[data-action="' + action + '"]:visible')
+    .first()
+    .click()
+const shot = (name) => p.screenshot({ path: out + '/' + name + '.png' })
+const save = () => p.evaluate(() => JSON.parse(localStorage.getItem('orbit-rally.v2')))
+const names = ['Singapore', 'Monza', 'Melbourne', 'Monaco', 'Spa']
+try {
+  await p.goto(base)
+  await p.waitForSelector('#welcome-name')
+  await p.keyboard.press('Escape')
+  assert.ok(await p.locator('#dialog[open] #welcome-name').isVisible())
+  await p.fill('#welcome-name', ' <> ')
+  await p.press('#welcome-name', 'Enter')
+  assert.ok(await p.locator('#welcome-name').isVisible())
+  await p.fill('#welcome-name', '  Ki  Wi ')
+  await p.uncheck('#share-welcome')
+  await p.press('#welcome-name', 'Enter')
+  await p.waitForSelector('dialog', { state: 'hidden' })
+  assert.equal((await save()).shareTimes, false)
+  await p.reload()
+  await p.waitForSelector('#driver-name')
+  assert.equal(await p.innerText('#driver-name'), 'Ki Wi')
+  assert.ok(!(await p.locator('#welcome-name').isVisible()))
+  await click('grand-prix')
+  for (let i = 0; i < names.length; i++) {
+    await p.click('[data-track="' + (i + 5) + '"]')
+    await p.waitForTimeout(950)
+    assert.equal((await p.innerText('#track-name')).toLowerCase(), names[i].toLowerCase())
+    assert.equal(await p.locator('.planet:visible').count(), 5)
+    assert.ok(await p.locator('.planet[aria-pressed=true] img').evaluate((img) => img.naturalWidth > 0))
+    assert.ok(await p.locator('#route-preview svg').isVisible())
+    await shot(names[i])
+    await click('times')
+    await p.waitForSelector('.no-times, #time-list .seat')
+    assert.equal((await p.innerText('.time-track h3')).toLowerCase(), names[i].toLowerCase())
+    await click('close')
+  }
+  await click('championship')
+  await p.waitForSelector('#cup-nickname')
+  assert.match(await p.innerText('.cup-meta'), /Grand Prix/i)
+  await p.fill('#cup-nickname', '')
+  await click('cup-start')
+  assert.ok(await p.locator('#cup-nickname').isVisible())
+  await p.fill('#cup-nickname', 'Ki Wi')
+  await click('cup-start')
+  await p.waitForSelector('#lobby:not([hidden]) .seat.me')
+  assert.equal((await save()).cup.first, 5)
+  assert.match(await p.innerText('#lobby'), /Singapore/i)
+  await click('start')
+  await p.waitForSelector('#race-ui:not([hidden]) #marker')
+  await p.keyboard.down('ArrowUp')
+  await p.waitForFunction(() => Number(document.getElementById('velocity').textContent) > 50)
+  await shot('Singapore-start')
+  await p.keyboard.up('ArrowUp')
+  await click('pause')
+  await click('leave')
+  await click('originals')
+  assert.equal((await save()).otherCup.first, 5)
+  await click('grand-prix')
+  assert.equal((await save()).cup.first, 5)
+  await click('film')
+  await p.waitForSelector('.flight-skip')
+  await p.waitForTimeout(3340)
+  await shot('Singapore-film')
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('.flight-skip', { state: 'detached' })
+  assert.deepEqual(errors, [])
+  console.log('First entry, GP routes, timing boards, GP cup, save slots, driving and flyover passed')
+} finally {
+  await browser.close()
+}

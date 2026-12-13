@@ -1,0 +1,19 @@
+node_modules
+.env*
+.git
+.DS_Store
+*.log
+data
+dist
+build
+preview
+release
+test-results
+playwright-report
+tests
+Play Orbit Rally.command
+tools/*
+!tools/build-cloud.mjs
+
+
+media

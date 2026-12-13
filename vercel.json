@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "regions": ["sin1"],
+  "buildCommand": "npm run build:cloud",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/race.mjs": { "maxDuration": 300, "includeFiles": "build/vercel.mjs" }
+  },
+  "rewrites": [
+    { "source": "/race-socket", "destination": "/api/race" },
+    { "source": "/health", "destination": "/api/race" },
+    { "source": "/api/times", "destination": "/api/race?route=times" }
+  ]
+}

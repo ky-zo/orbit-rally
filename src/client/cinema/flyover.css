@@ -1,0 +1,49 @@
+.flight-show {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  isolation: isolate;
+  background: #153668;
+  overflow: hidden;
+  touch-action: none;
+  color: white;
+}
+.flight-show canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  pointer-events: none;
+}
+.flight-show.ready canvas {
+  opacity: 1;
+}
+.flight-show .flight-skip {
+  position: absolute;
+  bottom: max(env(safe-area-inset-bottom), 3.65vmin, 18px);
+  right: max(env(safe-area-inset-right), 4.1vmin, 18px);
+  display: flex;
+  align-items: center;
+  gap: 0.54em;
+  padding: 0.61em 1.06em;
+  border: 0.131em solid #fff;
+  border-radius: 2em;
+  box-shadow: 0 0.155em 0.332em #09295248;
+  cursor: pointer;
+  background: #11284cd9;
+  font:
+    400 clamp(16px, 2.2vmin, 37px) 'Lilita One',
+    sans-serif;
+  color: white;
+  text-transform: uppercase;
+}
+.flight-skip svg {
+  height: 0.84em;
+  width: 1em;
+}
+.flight-show .flight-skip:hover {
+  background: #11284c;
+  color: #ffdb1d;
+}

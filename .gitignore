@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+test-results/
+playwright-report/
+.DS_Store
+*.log
+release/
+data/
+.vercel
+.env*
+
+# Local renders and offline exports
+preview/

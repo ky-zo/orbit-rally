@@ -1,0 +1,41 @@
+{
+  "name": "orbit-rally",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A tiny-planet multiplayer arcade racer",
+  "scripts": {
+    "dev": "tsx src/server/index.ts --dev",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build && node tools/build-server.mjs",
+    "start": "node build/server.mjs",
+    "test": "tsx --test tests/*.test.ts",
+    "lan": "node build/server.mjs --host 0.0.0.0",
+    "test:browser": "node tools/browser-tests.mjs",
+    "art": "node tools/logo.mjs && node tools/portraits.mjs",
+    "format": "prettier --write \"src/**/*.{ts,css}\" \"tests/**/*.ts\" \"tools/*.{ts,mjs}\" api/race.mjs vercel.json index.html vite.config.ts",
+    "build:cloud": "vite build && node tools/build-cloud.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/lilita-one": "^5.3.1",
+    "@noble/hashes": "^2.5.0",
+    "@vercel/blob": "^2.9.0",
+    "@vercel/functions": "^4.0.0",
+    "ioredis": "^6.1.1",
+    "three": "^0.187.0",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "opentype.js": "^1.3.4",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

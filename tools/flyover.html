@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Orbit Rally studio</title>
+    <link rel="icon" href="/favicon.svg" />
+  </head>
+  <body style="margin: 0; background: #11254d">
+    <canvas id="frame" style="display: block; width: 100%"></canvas>
+    <script type="module">
+      import '@fontsource/lilita-one/latin-400.css'
+      import { FlyoverFilm } from '/src/client/cinema/film.ts'
+      const canvas = document.getElementById('frame')
+      const ctx = canvas.getContext('2d', { alpha: false })
+      const opts = new URLSearchParams(location.search)
+      const w = Number(opts.get('w')) || 1920
+      const h = Number(opts.get('h')) || 1080
+      canvas.width = w
+      canvas.height = h
+      const film = new FlyoverFilm({
+        quality: w >= 1920 ? 'high' : 'mobile',
+        short: opts.has('short'),
+        startTrack: Number(opts.get('start')) || 0,
+      })
+      film.resize(w, h)
+      await film.titles.ready()
+      window.duration = film.duration
+      window.draw = (time) => {
+        film.render(time)
+        ctx.drawImage(film.renderer.domElement, 0, 0)
+        ctx.drawImage(film.titles.canvas, 0, 0)
+      }
+      if (!opts.has('export')) {
+        let start
+        function animate(t) {
+          start ??= t
+          const time = (t - start) * 0.001
+          window.draw(time)
+          if (time < film.duration) requestAnimationFrame(animate)
+        }
+        requestAnimationFrame(animate)
+      }
+    </script>
+  </body>
+</html>
