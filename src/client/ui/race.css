@@ -451,6 +451,19 @@
   border-radius: 3em;
   text-align: center;
 }
+#steering-surface {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  pointer-events: auto;
+  -webkit-touch-callout: none;
+}
+#steering-surface[data-turn='left'] {
+  background: linear-gradient(to right, #ffdf2280, transparent 7%);
+}
+#steering-surface[data-turn='right'] {
+  background: linear-gradient(to left, #ffdf2280, transparent 7%);
+}
 .touch-group {
   position: absolute;
   bottom: var(--safe-b);

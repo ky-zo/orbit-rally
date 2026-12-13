@@ -48,11 +48,46 @@ try {
       null,
       { timeout: 5000 },
     )
+    const surface = page.locator('#steering-surface')
+    assert.equal(await page.locator('[data-drive^="ArrowL"], [data-drive="ArrowRight"]').count(), 0)
+    const client = await page.context().newCDPSession(page)
+    const touch = (type, ...touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints })
+    const left = { x: 96, y: 175, id: 1 }
+    const right = { x: 730, y: 105, id: 1 }
+    const turn = async () => (await surface.getAttribute('data-turn')) || ''
+    await touch('touchStart', left)
+    assert.equal(await turn(), 'left')
+    await touch('touchMove', right)
+    assert.equal(await turn(), 'right')
+    await touch('touchEnd')
+    assert.equal(await turn(), '')
+    await touch('touchStart', right)
+    await touch('touchStart', right, { ...left, id: 2 })
+    assert.equal(await turn(), 'left')
+    await touch('touchEnd', { ...left, id: 2 })
+    assert.equal(await turn(), 'right')
+    await touch('touchCancel')
+    assert.equal(await turn(), '')
+    for (const pedal of ['.brake', '.drift']) {
+      const button = page.locator('#touch-inputs ' + pedal)
+      const box = await button.boundingBox()
+      const point = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 }
+      await touch('touchStart', left)
+      await touch('touchStart', left, point)
+      assert.match(await button.getAttribute('class'), /held/)
+      assert.equal(await turn(), 'left')
+      await touch('touchEnd')
+      assert.equal(await turn(), '')
+      assert.doesNotMatch(await button.getAttribute('class'), /held/)
+    }
+    await page.locator('#race-ui [data-action="pause"]').tap()
+    await page.locator('dialog[open]').waitFor({ timeout: 3000 })
+    assert.equal(await turn(), '')
     assert.deepEqual(errors, [])
     assert.deepEqual(requests, [])
     await page.close()
     console.log(
-      'Offline launch and Free Drive passed',
+      'Offline launch, Free Drive and touch steering passed',
       safeMode ? 'with lighter graphics' : 'with normal graphics',
     )
   }

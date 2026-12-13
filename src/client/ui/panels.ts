@@ -78,7 +78,7 @@ export class Panels {
         <p>Race three laps around a rolling planet. First across the line wins!</p>
         ${
           ios
-            ? '<p>Use your left thumb to steer. Brake and drift with your right. Tap the camera for a different view, or the recovery arrow to return to the road.</p>'
+            ? '<p>Tap or hold the left or right half of the screen to steer. Slide across the middle to switch direction. Use a second finger to brake or drift. Tap the camera for a different view, or the recovery arrow to return to the road.</p>'
             : `<div class="key-list">
         ${[
           ['Steer', '← →', 'A D'],

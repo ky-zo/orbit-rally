@@ -39,7 +39,15 @@ final class RaceController: UIViewController, WKNavigationDelegate, WKScriptMess
   override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { [.bottom, .left, .right] }
   override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
 
+  private var release: String {
+    let version =
+      Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+    return "\(version) (\(build))"
+  }
+
   override func loadView() {
+    log.notice("Starting Orbit Rally \(self.release, privacy: .public)")
     let config = WKWebViewConfiguration()
     let bootstrap = """
       (() => {
@@ -166,8 +174,7 @@ final class RaceController: UIViewController, WKNavigationDelegate, WKScriptMess
     if !safeMode {
       restart()
     } else {
-      let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-      status.text = "\(reason)\nBuild \(build) · iOS \(UIDevice.current.systemVersion) · \(stage)"
+      status.text = "\(reason)\n\(release) · iOS \(UIDevice.current.systemVersion) · \(stage)"
       retry.isHidden = false
     }
   }

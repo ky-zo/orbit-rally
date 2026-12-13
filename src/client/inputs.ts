@@ -16,6 +16,9 @@ const keys = new Set([
 export class Inputs {
   private pressed = new Set<string>()
   private pointers = new Map<number, string>()
+  private turns = new Map<number, number>()
+  private turn = 0
+  private pendingTap = 0
   private controllerKeys = new Set<number>()
   touch = matchMedia('(pointer: coarse)').matches
   enabled = false
@@ -49,6 +52,12 @@ export class Inputs {
         this.changeToTouch()
       }
       if (!this.enabled || !(e.target instanceof Element)) return
+      if (e.target.id === 'steering-surface') {
+        e.preventDefault()
+        e.target.setPointerCapture(e.pointerId)
+        this.setTurn(e)
+        return
+      }
       const btn = e.target.closest<HTMLElement>('[data-drive]')
       if (!btn) return
       e.preventDefault()
@@ -56,7 +65,14 @@ export class Inputs {
       this.pointers.set(e.pointerId, btn.dataset.drive!)
       btn.classList.add('held')
     })
+    addEventListener('pointermove', (e) => {
+      if (this.turns.has(e.pointerId)) this.setTurn(e)
+    })
     const up = (e: PointerEvent) => {
+      if (this.turns.delete(e.pointerId)) {
+        if (e.type !== 'pointerup') this.pendingTap = 0
+        this.updateTurn()
+      }
       const k = this.pointers.get(e.pointerId)
       if (k) {
         this.pointers.delete(e.pointerId)
@@ -68,7 +84,24 @@ export class Inputs {
     addEventListener('pointercancel', up)
     addEventListener('pointerup', up)
   }
+  private setTurn(e: PointerEvent) {
+    const direction = e.clientX < innerWidth / 2 ? -1 : 1
+    if (this.turns.get(e.pointerId) === direction) return
+    this.turns.set(e.pointerId, direction)
+    this.updateTurn()
+    // A quick tap can start and end between animation frames.
+    this.pendingTap = this.turn
+  }
+  private updateTurn() {
+    // The newest thumb takes over until lifted.
+    this.turn = [...this.turns.values()].at(-1) ?? 0
+    const surface = document.getElementById('steering-surface')
+    if (surface) surface.dataset.turn = this.turn < 0 ? 'left' : this.turn > 0 ? 'right' : ''
+  }
   clear() {
+    this.turns.clear()
+    this.pendingTap = 0
+    this.updateTurn()
     this.pressed.clear()
     this.pointers.clear()
     document.querySelectorAll('.held').forEach((x) => x.classList.remove('held'))
@@ -80,6 +113,8 @@ export class Inputs {
     const has = (a: string, other?: string) =>
       this.pressed.has(a) || keys.includes(a) || !!(other && this.pressed.has(other))
     let steer = Number(has('ArrowRight', 'KeyD')) - Number(has('ArrowLeft', 'KeyA'))
+    steer += this.turn || this.pendingTap
+    this.pendingTap = 0
     if (pad) {
       const axis = pad.axes[0] || 0
       const analog = (Math.abs(axis) > 0.149 ? (Math.abs(axis) - 0.149) / 0.851 : 0) * Math.sign(axis)

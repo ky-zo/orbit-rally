@@ -112,7 +112,7 @@ On every circuit, pass all nine checkpoints in order and cross the finish line g
 
 Steer into a corner while holding drift. Release when the meter turns blue to get a burst of speed. Keep off the shoulders and take the inside line. At a split, steer onto your chosen side before the divider. White arrows point to the shorter route. Gold arrows point to the longer one with a boost. **Recover** puts you near the center without advancing your lap.
 
-On a touchscreen, automatic acceleration is enabled by default. Use one thumb for steering and the other for drift or brake. Disable **Auto-accelerate** in Settings for a separate gas pedal.
+On a touchscreen, automatic acceleration is enabled by default. In the iPhone app, tap or hold either half of the race screen to turn that way. Slide across the middle to change direction. Use another finger to drift or brake. Disable **Auto-accelerate** in Settings for a separate gas pedal.
 
 The menu supports **1** through **5** for Originals, **6** through **0** for Grand Prix, or the arrow keys to switch planets, **G** for the garage, **H** for help and **Enter** to race. **M** toggles sound. **F** toggles full screen when supported. Your car, paint, name, settings and fastest laps are saved in this browser.
 

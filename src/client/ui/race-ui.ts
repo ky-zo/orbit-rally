@@ -1,3 +1,4 @@
+import { ios } from '../platform.ts'
 import { Vector3 } from 'three'
 import { mapGP, cornerName } from './gp.ts'
 import { LAPS, PAINTS, SLOTS, SERIES_SIZE, TRACKS, VEHICLES, clamp, type Driver } from '../../shared/data.ts'
@@ -197,10 +198,12 @@ class MiniMap {
 }
 
 function touchControls(auto: boolean) {
-  return `<div class="touch-group steer">
+  const arrows = ios
+    ? ''
+    : `<div class="touch-group steer">
       <button class="pedal" aria-label="Steer left" data-drive="ArrowLeft">${icon('left')}</button>
-      <button class="pedal" aria-label="Steer right" data-drive="ArrowRight">${icon('right')}</button></div>
-    <div class="touch-group pedals">
+      <button class="pedal" aria-label="Steer right" data-drive="ArrowRight">${icon('right')}</button></div>`
+  return `${arrows}<div class="touch-group pedals">
       <button class="pedal brake" data-drive="ArrowDown" aria-label="Brake">${icon('brake')}</button>
       <button class="pedal drift" data-drive="Space">Drift</button>
       ${auto ? '' : `<button class="pedal throttle" data-drive="ArrowUp">Gas</button>`}
@@ -220,6 +223,7 @@ export class RaceUI {
     auto: boolean,
   ) {
     $('race-ui').innerHTML = `
+      ${ios ? '<div id="steering-surface" aria-hidden="true"></div>' : ''}
       ${r.start.freeDrive ? '<div class="standing free-best"><span>Best lap</span><b id="free-best"></b></div>' : ''}
       <div class="standing" ${r.start.freeDrive ? 'hidden' : ''}>
         <div class="sticker" id="place"></div>
@@ -267,9 +271,13 @@ export class RaceUI {
     $('race-ui').classList.toggle('touch', on)
     show('touch-inputs', on)
     $('drive-tip').innerHTML = on
-      ? auto
-        ? 'Auto-accelerate on'
-        : 'Hold Gas to accelerate'
+      ? ios
+        ? auto
+          ? 'Tap or hold either side to steer'
+          : 'Hold Gas · Tap either side to steer'
+        : auto
+          ? 'Auto-accelerate on'
+          : 'Hold Gas to accelerate'
       : `<span>${auto ? 'Auto-accelerate on' : '<kbd>↑</kbd> Gas'}</span><span><kbd>←</kbd><kbd>→</kbd> Steer</span><span><kbd>↓</kbd> Brake</span><span><kbd>Space</kbd> Drift</span>`
   }
   update(view: View, audio: AudioBus, now: number, practiceBest?: number) {
