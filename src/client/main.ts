@@ -736,6 +736,7 @@ class Game {
       controls.gas !== this.sent.gas ||
       controls.reset !== this.sent.reset ||
       controls.drift !== this.sent.drift ||
+      (controls.steer === 0 && this.sent.steer !== 0) ||
       Math.abs(controls.steer - this.sent.steer) > 0.018
     if (diff >= 155 || (changed && diff > 12)) {
       this.sent = { ...controls }

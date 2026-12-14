@@ -1,7 +1,9 @@
+import { Vector3 } from 'three'
 import { ios, raceHost } from './platform.ts'
 import { FIXED, START_TIME, mix, clamp } from '../shared/data.ts'
 import { getCircuit, type Circuit } from '../shared/circuit.ts'
 import { Heat, IDLE, gridCar, respectDivider, type Controls, type VehicleState } from '../shared/race.ts'
+import { leaveRoad } from '../shared/roam.ts'
 import { Rooms, type Peer } from '../shared/rooms.ts'
 import { PATH, type Command, type Event, type Join, type State, type RaceStart } from '../shared/protocol.ts'
 
@@ -210,13 +212,33 @@ export class Playback {
       if (next >= tick) this.prior = sim.cars.map(copyCar)
       sim.step()
     }
-    const fraction = clamp(tick + 1 - sim.tick, 0, 1)
-    return sim.cars.map((v, i) => {
-      const car = copyCar(v)
+    return this.interpolate(clamp(tick + 1 - sim.tick, 0, 1))
+  }
+
+  private interpolate(fraction: number) {
+    return this.simulation.cars.map((v, i) => {
+      const prior = this.prior[i]
+      if (fraction >= 1 - 1e-7) return copyCar(v)
       // A reset is instantaneous. Keep the old pose until its tick arrives.
-      if (v.recovery > this.prior[i].recovery && fraction < 1 - 1e-7) return copyCar(this.prior[i])
-      if (!!v.roam !== !!this.prior[i].roam) return car
-      for (const key of poseKeys) car[key] = mix(this.prior[i][key], v[key], fraction)
+      if (v.recovery > prior.recovery) return copyCar(prior)
+      const car = copyCar(v)
+      // Stay in the previous coordinate system until the crossing is complete.
+      // The departure tick still has valid road coordinates. On re-entry,
+      // convert the new road pose to a surface pose for the last partial step.
+      if (!prior.roam) car.roam = undefined
+      else if (!car.roam) leaveRoad(this.c, car)
+      if (car.roam && prior.roam) {
+        // Off road the car's position and heading are unit vectors on the planet.
+        const normal = new Vector3(...prior.roam.normal)
+          .lerp(new Vector3(...car.roam.normal), fraction)
+          .normalize()
+        const forward = new Vector3(...prior.roam.forward)
+          .lerp(new Vector3(...car.roam.forward), fraction)
+          .projectOnPlane(normal)
+          .normalize()
+        car.roam = { normal: normal.toArray(), forward: forward.toArray() }
+      }
+      for (const key of poseKeys) car[key] = mix(prior[key], v[key], fraction)
       return car
     })
   }
@@ -229,8 +251,15 @@ export class Playback {
       this.time += Math.min(0.15, (now - (this.lastFrame ?? now)) / 1000)
       this.lastFrame = now
       sim.inputs[0] = input
-      while (sim.clock + FIXED <= this.time) sim.step()
-      this.cars = sim.cars
+      // Blend the last two completed steps so high-refresh displays don't
+      // alternate between frozen frames and full ticks of movement.
+      const tick = this.time / FIXED
+      const completed = Math.floor(tick + 1e-7)
+      while (sim.tick < completed) {
+        if (sim.tick + 1 === completed) this.prior = sim.cars.map(copyCar)
+        sim.step()
+      }
+      this.cars = this.interpolate(Math.max(0, tick - completed))
       this.clock = sim.clock
       return
     }
